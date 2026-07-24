@@ -58,7 +58,10 @@ const splitSentences = (text: string, locale: Locale) =>
     .filter(Boolean);
 
 const getStableTokens = (text: string) => {
-  const tokens = text.match(/[\p{L}\p{N}]+/gu) ?? [];
+  const tokens: string[] = Array.from(
+    text.matchAll(/[\p{L}\p{N}]+/gu),
+    ([token]) => token
+  );
 
   return new Set(
     tokens
