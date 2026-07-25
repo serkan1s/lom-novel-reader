@@ -9,6 +9,11 @@ import {
   useState,
 } from "react";
 import type { AlignedParagraph } from "../lib/align-paragraphs";
+import {
+  clampFloatingControlPosition,
+  getViewportAnchoredPagePosition,
+  type FloatingControlPosition,
+} from "../lib/floating-control-position";
 
 type Payload = {
   heading: string;
@@ -24,11 +29,6 @@ type Props = {
   alignedParagraphs: AlignedParagraph[];
 };
 
-type Position = {
-  x: number;
-  y: number;
-};
-
 const CONTROL_SIZE = 60;
 const VERTICAL_EDGE_GAP = 12;
 const DRAG_THRESHOLD = 5;
@@ -36,19 +36,18 @@ const DOUBLE_TAP_DELAY = 350;
 const DOUBLE_TAP_DISTANCE = 36;
 const POSITION_STORAGE_KEY = "lom-language-control-position";
 
-const clampPosition = (position: Position): Position => ({
-  x: Math.min(
-    Math.max(0, position.x),
-    Math.max(0, window.innerWidth - CONTROL_SIZE)
-  ),
-  y: Math.min(
-    Math.max(VERTICAL_EDGE_GAP, position.y),
-    Math.max(
-      VERTICAL_EDGE_GAP,
-      window.innerHeight - CONTROL_SIZE - VERTICAL_EDGE_GAP
-    )
-  ),
+const getVisibleViewportSize = () => ({
+  width: window.visualViewport?.width ?? window.innerWidth,
+  height: window.visualViewport?.height ?? window.innerHeight,
 });
+
+const clampPosition = (position: FloatingControlPosition) =>
+  clampFloatingControlPosition(
+    position,
+    getVisibleViewportSize(),
+    CONTROL_SIZE,
+    VERTICAL_EDGE_GAP
+  );
 
 export default function Reader({
   chapter,
@@ -59,8 +58,10 @@ export default function Reader({
 }: Props) {
   const [lang, setLang] = useState<"tr" | "en">(initialLang);
   const [controlVisible, setControlVisible] = useState(true);
-  const [controlPosition, setControlPosition] = useState<Position | null>(null);
-  const controlPositionRef = useRef<Position | null>(null);
+  const [controlPosition, setControlPosition] =
+    useState<FloatingControlPosition | null>(null);
+  const controlRef = useRef<HTMLButtonElement | null>(null);
+  const controlPositionRef = useRef<FloatingControlPosition | null>(null);
   const suppressClickRef = useRef(false);
   const dragRef = useRef<{
     pointerId: number;
@@ -100,16 +101,17 @@ export default function Reader({
 
   // İlk konumu sağ kenarın ortasına yerleştir; daha önce sürüklendiyse geri yükle.
   useEffect(() => {
+    const initialViewport = getVisibleViewportSize();
     const defaultPosition = {
-      x: window.innerWidth - CONTROL_SIZE,
-      y: (window.innerHeight - CONTROL_SIZE) / 2,
+      x: initialViewport.width - CONTROL_SIZE,
+      y: (initialViewport.height - CONTROL_SIZE) / 2,
     };
     let initialPosition = defaultPosition;
 
     try {
       const savedPosition = window.localStorage.getItem(POSITION_STORAGE_KEY);
       if (savedPosition) {
-        const parsed = JSON.parse(savedPosition) as Position;
+        const parsed = JSON.parse(savedPosition) as FloatingControlPosition;
         if (Number.isFinite(parsed.x) && Number.isFinite(parsed.y)) {
           initialPosition = parsed;
         }
@@ -122,16 +124,87 @@ export default function Reader({
     controlPositionRef.current = nextPosition;
     setControlPosition(nextPosition);
 
+    let previousViewportWidth = initialViewport.width;
     const onResize = () => {
       if (!controlPositionRef.current) return;
+      const nextViewport = getVisibleViewportSize();
+
+      // iOS Safari araç çubuğu açılıp kapanırken yalnızca yükseklik değişir.
+      // Bu olayda kullanıcının seçtiği ekran konumunu yeniden hesaplama.
+      if (Math.abs(nextViewport.width - previousViewportWidth) < 1) return;
+
+      previousViewportWidth = nextViewport.width;
       const clampedPosition = clampPosition(controlPositionRef.current);
       controlPositionRef.current = clampedPosition;
       setControlPosition(clampedPosition);
     };
 
     window.addEventListener("resize", onResize);
+    window.visualViewport?.addEventListener("resize", onResize);
     return () => {
       window.removeEventListener("resize", onResize);
+      window.visualViewport?.removeEventListener("resize", onResize);
+    };
+  }, []);
+
+  // iOS Safari'nin dinamik araç çubuklarından bağımsız, cihaz ekranına sabit konum.
+  useEffect(() => {
+    let animationFrame = 0;
+
+    const syncViewportOffset = () => {
+      animationFrame = 0;
+      if (!controlRef.current) return;
+
+      const viewportPageOffset = {
+        x: window.visualViewport?.pageLeft ?? window.scrollX,
+        y: window.visualViewport?.pageTop ?? window.scrollY,
+      };
+      const pagePosition = getViewportAnchoredPagePosition(
+        { x: 0, y: 0 },
+        viewportPageOffset
+      );
+
+      controlRef.current.style.setProperty(
+        "--visual-viewport-page-x",
+        `${pagePosition.x}px`
+      );
+      controlRef.current.style.setProperty(
+        "--visual-viewport-page-y",
+        `${pagePosition.y}px`
+      );
+    };
+
+    const scheduleViewportSync = () => {
+      if (animationFrame) return;
+      animationFrame = window.requestAnimationFrame(syncViewportOffset);
+    };
+
+    syncViewportOffset();
+    window.addEventListener("scroll", scheduleViewportSync, { passive: true });
+    window.addEventListener("resize", scheduleViewportSync, { passive: true });
+    window.visualViewport?.addEventListener(
+      "scroll",
+      scheduleViewportSync,
+      { passive: true }
+    );
+    window.visualViewport?.addEventListener(
+      "resize",
+      scheduleViewportSync,
+      { passive: true }
+    );
+
+    return () => {
+      if (animationFrame) window.cancelAnimationFrame(animationFrame);
+      window.removeEventListener("scroll", scheduleViewportSync);
+      window.removeEventListener("resize", scheduleViewportSync);
+      window.visualViewport?.removeEventListener(
+        "scroll",
+        scheduleViewportSync
+      );
+      window.visualViewport?.removeEventListener(
+        "resize",
+        scheduleViewportSync
+      );
     };
   }, []);
 
@@ -256,7 +329,7 @@ export default function Reader({
     };
   }, []);
 
-  const updateControlPosition = (position: Position) => {
+  const updateControlPosition = (position: FloatingControlPosition) => {
     const nextPosition = clampPosition(position);
     controlPositionRef.current = nextPosition;
     setControlPosition(nextPosition);
@@ -343,6 +416,7 @@ export default function Reader({
     <>
       {/* AssistiveTouch benzeri, sürüklenebilir dil kontrolü */}
       <button
+        ref={controlRef}
         type="button"
         data-floating-language-control
         onClick={onControlClick}
@@ -353,13 +427,13 @@ export default function Reader({
         aria-label={toggleLabel}
         title={toggleLabel}
         className={[
-          "group fixed z-50 grid h-[60px] w-[60px] touch-none select-none place-items-center",
-          "rounded-2xl border border-white/20 bg-black/60 shadow-2xl",
-          "backdrop-blur-md transition-[opacity,transform,background-color,box-shadow] duration-200",
-          "hover:bg-black/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/80",
-          "active:scale-90 active:bg-black/85 active:shadow-[0_8px_28px_rgba(0,0,0,0.55)]",
+          "group absolute z-50 grid h-[60px] w-[60px] touch-none select-none place-items-center",
+          "rounded-2xl bg-black/35 shadow-[0_8px_24px_rgba(0,0,0,0.32)]",
+          "backdrop-blur-md transition-[opacity,transform,background-color,box-shadow] duration-150 ease-out",
+          "hover:bg-black/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/80",
+          "active:scale-105 active:bg-black/65 active:opacity-100 active:shadow-[0_0_28px_rgba(255,255,255,0.32),0_10px_30px_rgba(0,0,0,0.55)]",
           controlVisible
-            ? "scale-100 opacity-75 hover:opacity-100 pointer-events-auto"
+            ? "scale-100 opacity-[0.55] hover:opacity-80 pointer-events-auto"
             : "scale-75 opacity-0 pointer-events-none",
         ].join(" ")}
         style={
@@ -367,19 +441,25 @@ export default function Reader({
             ? ({
                 left: controlPosition.x,
                 top: controlPosition.y,
+                translate:
+                  "var(--visual-viewport-page-x, 0px) var(--visual-viewport-page-y, 0px)",
+                willChange: "translate, scale",
               } satisfies CSSProperties)
             : ({
                 right: 0,
                 top: "50%",
                 transform: "translateY(-50%)",
+                translate:
+                  "var(--visual-viewport-page-x, 0px) var(--visual-viewport-page-y, 0px)",
+                willChange: "translate, scale",
               } satisfies CSSProperties)
         }
       >
         <span
           aria-hidden="true"
-          className="grid h-10 w-10 place-items-center rounded-full border-2 border-white/55 bg-white/15 shadow-[0_0_12px_rgba(255,255,255,0.22)] transition-[transform,background-color,box-shadow] duration-150 group-active:scale-90 group-active:bg-white/25 group-active:shadow-[0_0_18px_rgba(255,255,255,0.45)]"
+          className="grid h-10 w-10 place-items-center rounded-full border-2 border-white/45 bg-white/10 shadow-[0_0_10px_rgba(255,255,255,0.16)] transition-[transform,background-color,box-shadow] duration-150 ease-out group-active:scale-110 group-active:bg-white/30 group-active:shadow-[0_0_22px_rgba(255,255,255,0.65)]"
         >
-          <span className="h-7 w-7 rounded-full border-2 border-white/80 bg-white shadow-[0_0_9px_rgba(255,255,255,0.8)] transition-[transform,opacity,box-shadow] duration-150 group-active:scale-75 group-active:opacity-80 group-active:shadow-[0_0_14px_rgba(255,255,255,1)]" />
+          <span className="h-7 w-7 rounded-full border-2 border-white/75 bg-white/80 shadow-[0_0_7px_rgba(255,255,255,0.55)] transition-[transform,opacity,background-color,box-shadow] duration-150 ease-out group-active:scale-105 group-active:bg-white group-active:opacity-100 group-active:shadow-[0_0_18px_rgba(255,255,255,1)]" />
         </span>
       </button>
 
