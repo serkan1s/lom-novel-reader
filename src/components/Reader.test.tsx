@@ -4,7 +4,6 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Reader, {
   getFloatingControlAppearanceClassName,
-  getFloatingControlScaleAnimationClassName,
 } from "./Reader";
 
 (globalThis as typeof globalThis & { React: typeof React }).React = React;
@@ -66,7 +65,7 @@ test("defines pressed, recent, and idle visual states in that order", () => {
     recentlyActive: false,
   });
 
-  assert.match(pressed, /scale-100 bg-white\/55 opacity-80/);
+  assert.match(pressed, /scale-\[1\.30\] bg-white\/55 opacity-80/);
   assert.match(recent, /scale-100 bg-black\/75 opacity-75/);
   assert.match(idle, /scale-100 bg-black\/35 opacity-40/);
   assert.deepEqual(
@@ -77,10 +76,17 @@ test("defines pressed, recent, and idle visual states in that order", () => {
   );
 });
 
-test("uses a complete scale pulse instead of an abrupt pressed scale", () => {
-  const animationClass = getFloatingControlScaleAnimationClassName(true);
+test("animates smoothly to the held pressed scale", () => {
+  const controlMarkup = getControlMarkup();
 
-  assert.match(animationClass, /floating-control-press/);
-  assert.match(animationClass, /360ms/);
-  assert.equal(getFloatingControlScaleAnimationClassName(false), "");
+  assert.match(
+    controlMarkup,
+    /transition-\[opacity,scale,background-color,box-shadow\]/
+  );
+  assert.match(controlMarkup, /duration-300/);
+  assert.match(
+    controlMarkup,
+    /ease-\[cubic-bezier\(0\.22,1,0\.36,1\)\]/
+  );
+  assert.doesNotMatch(controlMarkup, /floating-control-press/);
 });

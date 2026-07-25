@@ -35,7 +35,6 @@ const DRAG_THRESHOLD = 5;
 const DOUBLE_TAP_DELAY = 350;
 const DOUBLE_TAP_DISTANCE = 36;
 const CONTROL_IDLE_DELAY = 3_000;
-const CONTROL_SCALE_ANIMATION_DURATION = 360;
 const POSITION_STORAGE_KEY = "lom-language-control-position";
 
 const getVisibleViewportSize = () => ({
@@ -73,7 +72,7 @@ export const getFloatingControlAppearanceClassName = ({
   }
 
   if (pressed) {
-    return "visible scale-100 bg-white/55 opacity-80 shadow-[0_10px_30px_rgba(0,0,0,0.42)] pointer-events-auto";
+    return "visible scale-[1.30] bg-white/55 opacity-80 shadow-[0_10px_30px_rgba(0,0,0,0.42)] pointer-events-auto";
   }
 
   if (recentlyActive) {
@@ -82,13 +81,6 @@ export const getFloatingControlAppearanceClassName = ({
 
   return "visible scale-100 bg-black/35 opacity-40 shadow-[0_8px_24px_rgba(0,0,0,0.32)] pointer-events-auto";
 };
-
-export const getFloatingControlScaleAnimationClassName = (
-  animating: boolean
-) =>
-  animating
-    ? "animate-[floating-control-press_360ms_cubic-bezier(0.22,1,0.36,1)]"
-    : "";
 
 export default function Reader({
   chapter,
@@ -102,12 +94,9 @@ export default function Reader({
   const [controlPosition, setControlPosition] =
     useState<FloatingControlPosition | null>(null);
   const [controlPressed, setControlPressed] = useState(false);
-  const [controlScaleAnimating, setControlScaleAnimating] = useState(false);
   const [controlRecentlyActive, setControlRecentlyActive] = useState(false);
   const controlPositionRef = useRef<FloatingControlPosition | null>(null);
   const controlIdleTimerRef = useRef<number | null>(null);
-  const controlScaleAnimationFrameRef = useRef<number | null>(null);
-  const controlScaleAnimationTimerRef = useRef<number | null>(null);
   const suppressClickRef = useRef(false);
   const dragRef = useRef<{
     pointerId: number;
@@ -197,12 +186,6 @@ export default function Reader({
     () => () => {
       if (controlIdleTimerRef.current !== null) {
         window.clearTimeout(controlIdleTimerRef.current);
-      }
-      if (controlScaleAnimationFrameRef.current !== null) {
-        window.cancelAnimationFrame(controlScaleAnimationFrameRef.current);
-      }
-      if (controlScaleAnimationTimerRef.current !== null) {
-        window.clearTimeout(controlScaleAnimationTimerRef.current);
       }
     },
     []
@@ -347,25 +330,6 @@ export default function Reader({
     }, CONTROL_IDLE_DELAY);
   };
 
-  const restartControlScaleAnimation = () => {
-    if (controlScaleAnimationFrameRef.current !== null) {
-      window.cancelAnimationFrame(controlScaleAnimationFrameRef.current);
-    }
-    if (controlScaleAnimationTimerRef.current !== null) {
-      window.clearTimeout(controlScaleAnimationTimerRef.current);
-    }
-
-    setControlScaleAnimating(false);
-    controlScaleAnimationFrameRef.current = window.requestAnimationFrame(() => {
-      controlScaleAnimationFrameRef.current = null;
-      setControlScaleAnimating(true);
-      controlScaleAnimationTimerRef.current = window.setTimeout(() => {
-        controlScaleAnimationTimerRef.current = null;
-        setControlScaleAnimating(false);
-      }, CONTROL_SCALE_ANIMATION_DURATION + 50);
-    });
-  };
-
   const onControlPointerDown = (
     event: ReactPointerEvent<HTMLButtonElement>
   ) => {
@@ -374,7 +338,6 @@ export default function Reader({
     event.stopPropagation();
     setControlPressed(true);
     keepControlActive();
-    restartControlScaleAnimation();
     const bounds = event.currentTarget.getBoundingClientRect();
     dragRef.current = {
       pointerId: event.pointerId,
@@ -461,12 +424,13 @@ export default function Reader({
         onPointerMove={onControlPointerMove}
         onPointerUp={onControlPointerUp}
         onPointerCancel={onControlPointerUp}
+        onLostPointerCapture={() => setControlPressed(false)}
         aria-label={toggleLabel}
         title={toggleLabel}
         className={[
           "group fixed z-50 grid h-[60px] w-[60px] touch-none select-none place-items-center",
           "rounded-2xl backdrop-blur-md",
-          "transition-[opacity,scale,background-color,box-shadow] duration-150 ease-out",
+          "transition-[opacity,scale,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
           "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/80",
           getFloatingControlAppearanceClassName({
             resolved: controlPosition !== null,
@@ -474,7 +438,6 @@ export default function Reader({
             pressed: controlPressed,
             recentlyActive: controlRecentlyActive,
           }),
-          getFloatingControlScaleAnimationClassName(controlScaleAnimating),
         ].join(" ")}
         style={
           controlPosition
