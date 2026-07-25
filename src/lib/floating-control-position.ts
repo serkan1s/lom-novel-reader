@@ -23,11 +23,3 @@ export const clampFloatingControlPosition = (
     Math.max(verticalGap, viewport.height - controlSize - verticalGap)
   ),
 });
-
-export const getViewportAnchoredPagePosition = (
-  position: FloatingControlPosition,
-  viewportPageOffset: FloatingControlPosition
-): FloatingControlPosition => ({
-  x: position.x + viewportPageOffset.x,
-  y: position.y + viewportPageOffset.y,
-});

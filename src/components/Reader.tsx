@@ -12,7 +12,6 @@ import {
 import type { AlignedParagraph } from "../lib/align-paragraphs";
 import {
   clampFloatingControlPosition,
-  getViewportAnchoredPagePosition,
   type FloatingControlPosition,
 } from "../lib/floating-control-position";
 
@@ -51,6 +50,38 @@ const clampPosition = (position: FloatingControlPosition) =>
     VERTICAL_EDGE_GAP
   );
 
+type FloatingControlAppearance = {
+  resolved: boolean;
+  visible: boolean;
+  pressed: boolean;
+  recentlyActive: boolean;
+};
+
+export const getFloatingControlAppearanceClassName = ({
+  resolved,
+  visible,
+  pressed,
+  recentlyActive,
+}: FloatingControlAppearance) => {
+  if (!resolved) {
+    return "invisible scale-100 bg-black/35 opacity-0 pointer-events-none";
+  }
+
+  if (!visible) {
+    return "invisible scale-75 bg-black/35 opacity-0 pointer-events-none";
+  }
+
+  if (pressed) {
+    return "visible scale-[1.30] bg-white/90 opacity-100 shadow-[0_10px_30px_rgba(0,0,0,0.45)] pointer-events-auto";
+  }
+
+  if (recentlyActive) {
+    return "visible scale-100 bg-black/75 opacity-90 shadow-[0_8px_24px_rgba(0,0,0,0.4)] pointer-events-auto";
+  }
+
+  return "visible scale-100 bg-black/35 opacity-40 shadow-[0_8px_24px_rgba(0,0,0,0.32)] pointer-events-auto";
+};
+
 export default function Reader({
   chapter,
   initialLang,
@@ -62,8 +93,8 @@ export default function Reader({
   const [controlVisible, setControlVisible] = useState(true);
   const [controlPosition, setControlPosition] =
     useState<FloatingControlPosition | null>(null);
+  const [controlPressed, setControlPressed] = useState(false);
   const [controlRecentlyActive, setControlRecentlyActive] = useState(false);
-  const controlRef = useRef<HTMLButtonElement | null>(null);
   const controlPositionRef = useRef<FloatingControlPosition | null>(null);
   const controlIdleTimerRef = useRef<number | null>(null);
   const suppressClickRef = useRef(false);
@@ -159,67 +190,6 @@ export default function Reader({
     },
     []
   );
-
-  // iOS Safari'nin dinamik araç çubuklarından bağımsız, cihaz ekranına sabit konum.
-  useLayoutEffect(() => {
-    let animationFrame = 0;
-
-    const syncViewportOffset = () => {
-      animationFrame = 0;
-      if (!controlRef.current) return;
-
-      const viewportPageOffset = {
-        x: window.visualViewport?.pageLeft ?? window.scrollX,
-        y: window.visualViewport?.pageTop ?? window.scrollY,
-      };
-      const pagePosition = getViewportAnchoredPagePosition(
-        { x: 0, y: 0 },
-        viewportPageOffset
-      );
-
-      controlRef.current.style.setProperty(
-        "--visual-viewport-page-x",
-        `${pagePosition.x}px`
-      );
-      controlRef.current.style.setProperty(
-        "--visual-viewport-page-y",
-        `${pagePosition.y}px`
-      );
-    };
-
-    const scheduleViewportSync = () => {
-      if (animationFrame) return;
-      animationFrame = window.requestAnimationFrame(syncViewportOffset);
-    };
-
-    syncViewportOffset();
-    window.addEventListener("scroll", scheduleViewportSync, { passive: true });
-    window.addEventListener("resize", scheduleViewportSync, { passive: true });
-    window.visualViewport?.addEventListener(
-      "scroll",
-      scheduleViewportSync,
-      { passive: true }
-    );
-    window.visualViewport?.addEventListener(
-      "resize",
-      scheduleViewportSync,
-      { passive: true }
-    );
-
-    return () => {
-      if (animationFrame) window.cancelAnimationFrame(animationFrame);
-      window.removeEventListener("scroll", scheduleViewportSync);
-      window.removeEventListener("resize", scheduleViewportSync);
-      window.visualViewport?.removeEventListener(
-        "scroll",
-        scheduleViewportSync
-      );
-      window.visualViewport?.removeEventListener(
-        "resize",
-        scheduleViewportSync
-      );
-    };
-  }, []);
 
   // Sayfadaki çift tıklama/çift dokunma kontrolü gizler veya gösterir.
   useEffect(() => {
@@ -366,6 +336,7 @@ export default function Reader({
     if (event.button !== 0 || !controlPositionRef.current) return;
 
     event.stopPropagation();
+    setControlPressed(true);
     keepControlActive();
     const bounds = event.currentTarget.getBoundingClientRect();
     dragRef.current = {
@@ -406,6 +377,7 @@ export default function Reader({
     if (!drag || drag.pointerId !== event.pointerId) return;
 
     event.stopPropagation();
+    setControlPressed(false);
     keepControlActive();
     suppressClickRef.current = drag.moved;
     dragRef.current = null;
@@ -445,7 +417,6 @@ export default function Reader({
     <>
       {/* AssistiveTouch benzeri, sürüklenebilir dil kontrolü */}
       <button
-        ref={controlRef}
         type="button"
         data-floating-language-control
         onClick={onControlClick}
@@ -456,27 +427,25 @@ export default function Reader({
         aria-label={toggleLabel}
         title={toggleLabel}
         className={[
-          "group absolute z-50 grid h-[60px] w-[60px] touch-none select-none place-items-center",
-          "rounded-2xl shadow-[0_8px_24px_rgba(0,0,0,0.32)] backdrop-blur-md",
+          "group fixed z-50 grid h-[60px] w-[60px] touch-none select-none place-items-center",
+          "rounded-2xl backdrop-blur-md",
           "transition-[opacity,scale,background-color,box-shadow] duration-150 ease-out",
-          "hover:bg-white/25 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/80",
-          "active:scale-[1.30] active:bg-white/70 active:opacity-100 active:shadow-[0_10px_30px_rgba(0,0,0,0.45)]",
-          controlPosition
-            ? controlVisible
-              ? controlRecentlyActive
-                ? "visible scale-100 bg-white/35 opacity-90 pointer-events-auto"
-                : "visible scale-100 bg-white/10 opacity-40 pointer-events-auto"
-              : "invisible scale-75 bg-white/10 opacity-0 pointer-events-none"
-            : "invisible scale-100 bg-white/10 opacity-0 pointer-events-none",
+          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/80",
+          getFloatingControlAppearanceClassName({
+            resolved: controlPosition !== null,
+            visible: controlVisible,
+            pressed: controlPressed,
+            recentlyActive: controlRecentlyActive,
+          }),
         ].join(" ")}
         style={
           controlPosition
             ? ({
                 left: controlPosition.x,
                 top: controlPosition.y,
-                translate:
-                  "var(--visual-viewport-page-x, 0px) var(--visual-viewport-page-y, 0px)",
-                willChange: "translate, scale, opacity",
+                transform: "translate3d(0, 0, 0)",
+                WebkitTapHighlightColor: "transparent",
+                willChange: "transform, scale, opacity",
               } satisfies CSSProperties)
             : ({
                 visibility: "hidden",
