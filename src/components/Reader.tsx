@@ -35,6 +35,7 @@ const DRAG_THRESHOLD = 5;
 const DOUBLE_TAP_DELAY = 350;
 const DOUBLE_TAP_DISTANCE = 36;
 const CONTROL_IDLE_DELAY = 3_000;
+const CONTROL_SCALE_ANIMATION_DURATION = 360;
 const POSITION_STORAGE_KEY = "lom-language-control-position";
 
 const getVisibleViewportSize = () => ({
@@ -72,15 +73,22 @@ export const getFloatingControlAppearanceClassName = ({
   }
 
   if (pressed) {
-    return "visible scale-[1.30] bg-white/90 opacity-100 shadow-[0_10px_30px_rgba(0,0,0,0.45)] pointer-events-auto";
+    return "visible scale-100 bg-white/55 opacity-80 shadow-[0_10px_30px_rgba(0,0,0,0.42)] pointer-events-auto";
   }
 
   if (recentlyActive) {
-    return "visible scale-100 bg-black/75 opacity-90 shadow-[0_8px_24px_rgba(0,0,0,0.4)] pointer-events-auto";
+    return "visible scale-100 bg-black/75 opacity-75 shadow-[0_8px_24px_rgba(0,0,0,0.4)] pointer-events-auto";
   }
 
   return "visible scale-100 bg-black/35 opacity-40 shadow-[0_8px_24px_rgba(0,0,0,0.32)] pointer-events-auto";
 };
+
+export const getFloatingControlScaleAnimationClassName = (
+  animating: boolean
+) =>
+  animating
+    ? "animate-[floating-control-press_360ms_cubic-bezier(0.22,1,0.36,1)]"
+    : "";
 
 export default function Reader({
   chapter,
@@ -94,9 +102,12 @@ export default function Reader({
   const [controlPosition, setControlPosition] =
     useState<FloatingControlPosition | null>(null);
   const [controlPressed, setControlPressed] = useState(false);
+  const [controlScaleAnimating, setControlScaleAnimating] = useState(false);
   const [controlRecentlyActive, setControlRecentlyActive] = useState(false);
   const controlPositionRef = useRef<FloatingControlPosition | null>(null);
   const controlIdleTimerRef = useRef<number | null>(null);
+  const controlScaleAnimationFrameRef = useRef<number | null>(null);
+  const controlScaleAnimationTimerRef = useRef<number | null>(null);
   const suppressClickRef = useRef(false);
   const dragRef = useRef<{
     pointerId: number;
@@ -186,6 +197,12 @@ export default function Reader({
     () => () => {
       if (controlIdleTimerRef.current !== null) {
         window.clearTimeout(controlIdleTimerRef.current);
+      }
+      if (controlScaleAnimationFrameRef.current !== null) {
+        window.cancelAnimationFrame(controlScaleAnimationFrameRef.current);
+      }
+      if (controlScaleAnimationTimerRef.current !== null) {
+        window.clearTimeout(controlScaleAnimationTimerRef.current);
       }
     },
     []
@@ -330,6 +347,25 @@ export default function Reader({
     }, CONTROL_IDLE_DELAY);
   };
 
+  const restartControlScaleAnimation = () => {
+    if (controlScaleAnimationFrameRef.current !== null) {
+      window.cancelAnimationFrame(controlScaleAnimationFrameRef.current);
+    }
+    if (controlScaleAnimationTimerRef.current !== null) {
+      window.clearTimeout(controlScaleAnimationTimerRef.current);
+    }
+
+    setControlScaleAnimating(false);
+    controlScaleAnimationFrameRef.current = window.requestAnimationFrame(() => {
+      controlScaleAnimationFrameRef.current = null;
+      setControlScaleAnimating(true);
+      controlScaleAnimationTimerRef.current = window.setTimeout(() => {
+        controlScaleAnimationTimerRef.current = null;
+        setControlScaleAnimating(false);
+      }, CONTROL_SCALE_ANIMATION_DURATION + 50);
+    });
+  };
+
   const onControlPointerDown = (
     event: ReactPointerEvent<HTMLButtonElement>
   ) => {
@@ -338,6 +374,7 @@ export default function Reader({
     event.stopPropagation();
     setControlPressed(true);
     keepControlActive();
+    restartControlScaleAnimation();
     const bounds = event.currentTarget.getBoundingClientRect();
     dragRef.current = {
       pointerId: event.pointerId,
@@ -437,6 +474,7 @@ export default function Reader({
             pressed: controlPressed,
             recentlyActive: controlRecentlyActive,
           }),
+          getFloatingControlScaleAnimationClassName(controlScaleAnimating),
         ].join(" ")}
         style={
           controlPosition
@@ -454,9 +492,9 @@ export default function Reader({
       >
         <span
           aria-hidden="true"
-          className="grid h-10 w-10 place-items-center rounded-full border-2 border-white/45 bg-white/15 shadow-[0_4px_12px_rgba(0,0,0,0.2)] transition-colors duration-150 ease-out group-active:bg-white/45"
+          className="grid h-10 w-10 place-items-center rounded-full border-2 border-white/45 bg-white/15 shadow-[0_4px_12px_rgba(0,0,0,0.2)] transition-colors duration-200 ease-out group-active:bg-white/30"
         >
-          <span className="h-7 w-7 rounded-full border-2 border-white/75 bg-white/80 shadow-[0_2px_7px_rgba(0,0,0,0.18)] transition-colors duration-150 ease-out group-active:bg-white" />
+          <span className="h-7 w-7 rounded-full border-2 border-white/75 bg-white/75 shadow-[0_2px_7px_rgba(0,0,0,0.18)] transition-colors duration-200 ease-out" />
         </span>
       </button>
 

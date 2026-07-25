@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import Reader, { getFloatingControlAppearanceClassName } from "./Reader";
+import Reader, {
+  getFloatingControlAppearanceClassName,
+  getFloatingControlScaleAnimationClassName,
+} from "./Reader";
 
 (globalThis as typeof globalThis & { React: typeof React }).React = React;
 
@@ -63,13 +66,21 @@ test("defines pressed, recent, and idle visual states in that order", () => {
     recentlyActive: false,
   });
 
-  assert.match(pressed, /scale-\[1\.30\] bg-white\/90 opacity-100/);
-  assert.match(recent, /scale-100 bg-black\/75 opacity-90/);
+  assert.match(pressed, /scale-100 bg-white\/55 opacity-80/);
+  assert.match(recent, /scale-100 bg-black\/75 opacity-75/);
   assert.match(idle, /scale-100 bg-black\/35 opacity-40/);
   assert.deepEqual(
     [pressed, recent, idle].map((className) =>
       className.match(/bg-(?:white|black)\/\d+/)?.[0]
     ),
-    ["bg-white/90", "bg-black/75", "bg-black/35"]
+    ["bg-white/55", "bg-black/75", "bg-black/35"]
   );
+});
+
+test("uses a complete scale pulse instead of an abrupt pressed scale", () => {
+  const animationClass = getFloatingControlScaleAnimationClassName(true);
+
+  assert.match(animationClass, /floating-control-press/);
+  assert.match(animationClass, /360ms/);
+  assert.equal(getFloatingControlScaleAnimationClassName(false), "");
 });
