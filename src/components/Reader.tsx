@@ -5,6 +5,7 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -34,6 +35,7 @@ const VERTICAL_EDGE_GAP = 12;
 const DRAG_THRESHOLD = 5;
 const DOUBLE_TAP_DELAY = 350;
 const DOUBLE_TAP_DISTANCE = 36;
+const CONTROL_IDLE_DELAY = 3_000;
 const POSITION_STORAGE_KEY = "lom-language-control-position";
 
 const getVisibleViewportSize = () => ({
@@ -60,8 +62,10 @@ export default function Reader({
   const [controlVisible, setControlVisible] = useState(true);
   const [controlPosition, setControlPosition] =
     useState<FloatingControlPosition | null>(null);
+  const [controlRecentlyActive, setControlRecentlyActive] = useState(false);
   const controlRef = useRef<HTMLButtonElement | null>(null);
   const controlPositionRef = useRef<FloatingControlPosition | null>(null);
+  const controlIdleTimerRef = useRef<number | null>(null);
   const suppressClickRef = useRef(false);
   const dragRef = useRef<{
     pointerId: number;
@@ -100,7 +104,7 @@ export default function Reader({
   }, [lang, chapter]);
 
   // İlk konumu sağ kenarın ortasına yerleştir; daha önce sürüklendiyse geri yükle.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const initialViewport = getVisibleViewportSize();
     const defaultPosition = {
       x: initialViewport.width - CONTROL_SIZE,
@@ -147,8 +151,17 @@ export default function Reader({
     };
   }, []);
 
+  useEffect(
+    () => () => {
+      if (controlIdleTimerRef.current !== null) {
+        window.clearTimeout(controlIdleTimerRef.current);
+      }
+    },
+    []
+  );
+
   // iOS Safari'nin dinamik araç çubuklarından bağımsız, cihaz ekranına sabit konum.
-  useEffect(() => {
+  useLayoutEffect(() => {
     let animationFrame = 0;
 
     const syncViewportOffset = () => {
@@ -335,12 +348,25 @@ export default function Reader({
     setControlPosition(nextPosition);
   };
 
+  const keepControlActive = () => {
+    if (controlIdleTimerRef.current !== null) {
+      window.clearTimeout(controlIdleTimerRef.current);
+    }
+
+    setControlRecentlyActive(true);
+    controlIdleTimerRef.current = window.setTimeout(() => {
+      controlIdleTimerRef.current = null;
+      setControlRecentlyActive(false);
+    }, CONTROL_IDLE_DELAY);
+  };
+
   const onControlPointerDown = (
     event: ReactPointerEvent<HTMLButtonElement>
   ) => {
     if (event.button !== 0 || !controlPositionRef.current) return;
 
     event.stopPropagation();
+    keepControlActive();
     const bounds = event.currentTarget.getBoundingClientRect();
     dragRef.current = {
       pointerId: event.pointerId,
@@ -380,6 +406,7 @@ export default function Reader({
     if (!drag || drag.pointerId !== event.pointerId) return;
 
     event.stopPropagation();
+    keepControlActive();
     suppressClickRef.current = drag.moved;
     dragRef.current = null;
 
@@ -400,6 +427,8 @@ export default function Reader({
   };
 
   const onControlClick = () => {
+    keepControlActive();
+
     if (suppressClickRef.current) {
       suppressClickRef.current = false;
       return;
@@ -428,13 +457,17 @@ export default function Reader({
         title={toggleLabel}
         className={[
           "group absolute z-50 grid h-[60px] w-[60px] touch-none select-none place-items-center",
-          "rounded-2xl bg-black/35 shadow-[0_8px_24px_rgba(0,0,0,0.32)]",
-          "backdrop-blur-md transition-[opacity,transform,background-color,box-shadow] duration-150 ease-out",
-          "hover:bg-black/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/80",
-          "active:scale-105 active:bg-black/65 active:opacity-100 active:shadow-[0_0_28px_rgba(255,255,255,0.32),0_10px_30px_rgba(0,0,0,0.55)]",
-          controlVisible
-            ? "scale-100 opacity-[0.55] hover:opacity-80 pointer-events-auto"
-            : "scale-75 opacity-0 pointer-events-none",
+          "rounded-2xl shadow-[0_8px_24px_rgba(0,0,0,0.32)] backdrop-blur-md",
+          "transition-[opacity,scale,background-color,box-shadow] duration-150 ease-out",
+          "hover:bg-white/25 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/80",
+          "active:scale-[1.30] active:bg-white/70 active:opacity-100 active:shadow-[0_10px_30px_rgba(0,0,0,0.45)]",
+          controlPosition
+            ? controlVisible
+              ? controlRecentlyActive
+                ? "visible scale-100 bg-white/35 opacity-90 pointer-events-auto"
+                : "visible scale-100 bg-white/10 opacity-40 pointer-events-auto"
+              : "invisible scale-75 bg-white/10 opacity-0 pointer-events-none"
+            : "invisible scale-100 bg-white/10 opacity-0 pointer-events-none",
         ].join(" ")}
         style={
           controlPosition
@@ -443,23 +476,18 @@ export default function Reader({
                 top: controlPosition.y,
                 translate:
                   "var(--visual-viewport-page-x, 0px) var(--visual-viewport-page-y, 0px)",
-                willChange: "translate, scale",
+                willChange: "translate, scale, opacity",
               } satisfies CSSProperties)
             : ({
-                right: 0,
-                top: "50%",
-                transform: "translateY(-50%)",
-                translate:
-                  "var(--visual-viewport-page-x, 0px) var(--visual-viewport-page-y, 0px)",
-                willChange: "translate, scale",
+                visibility: "hidden",
               } satisfies CSSProperties)
         }
       >
         <span
           aria-hidden="true"
-          className="grid h-10 w-10 place-items-center rounded-full border-2 border-white/45 bg-white/10 shadow-[0_0_10px_rgba(255,255,255,0.16)] transition-[transform,background-color,box-shadow] duration-150 ease-out group-active:scale-110 group-active:bg-white/30 group-active:shadow-[0_0_22px_rgba(255,255,255,0.65)]"
+          className="grid h-10 w-10 place-items-center rounded-full border-2 border-white/45 bg-white/15 shadow-[0_4px_12px_rgba(0,0,0,0.2)] transition-colors duration-150 ease-out group-active:bg-white/45"
         >
-          <span className="h-7 w-7 rounded-full border-2 border-white/75 bg-white/80 shadow-[0_0_7px_rgba(255,255,255,0.55)] transition-[transform,opacity,background-color,box-shadow] duration-150 ease-out group-active:scale-105 group-active:bg-white group-active:opacity-100 group-active:shadow-[0_0_18px_rgba(255,255,255,1)]" />
+          <span className="h-7 w-7 rounded-full border-2 border-white/75 bg-white/80 shadow-[0_2px_7px_rgba(0,0,0,0.18)] transition-colors duration-150 ease-out group-active:bg-white" />
         </span>
       </button>
 
