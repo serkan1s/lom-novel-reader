@@ -29,19 +29,24 @@ type Position = {
   y: number;
 };
 
-const CONTROL_SIZE = 56;
-const EDGE_GAP = 12;
+const CONTROL_SIZE = 60;
+const VERTICAL_EDGE_GAP = 12;
 const DRAG_THRESHOLD = 5;
+const DOUBLE_TAP_DELAY = 350;
+const DOUBLE_TAP_DISTANCE = 36;
 const POSITION_STORAGE_KEY = "lom-language-control-position";
 
 const clampPosition = (position: Position): Position => ({
   x: Math.min(
-    Math.max(EDGE_GAP, position.x),
-    Math.max(EDGE_GAP, window.innerWidth - CONTROL_SIZE - EDGE_GAP)
+    Math.max(0, position.x),
+    Math.max(0, window.innerWidth - CONTROL_SIZE)
   ),
   y: Math.min(
-    Math.max(EDGE_GAP, position.y),
-    Math.max(EDGE_GAP, window.innerHeight - CONTROL_SIZE - EDGE_GAP)
+    Math.max(VERTICAL_EDGE_GAP, position.y),
+    Math.max(
+      VERTICAL_EDGE_GAP,
+      window.innerHeight - CONTROL_SIZE - VERTICAL_EDGE_GAP
+    )
   ),
 });
 
@@ -96,7 +101,7 @@ export default function Reader({
   // İlk konumu sağ kenarın ortasına yerleştir; daha önce sürüklendiyse geri yükle.
   useEffect(() => {
     const defaultPosition = {
-      x: window.innerWidth - CONTROL_SIZE - 20,
+      x: window.innerWidth - CONTROL_SIZE,
       y: (window.innerHeight - CONTROL_SIZE) / 2,
     };
     let initialPosition = defaultPosition;
@@ -130,10 +135,23 @@ export default function Reader({
     };
   }, []);
 
-  // Sayfadaki kısa dokunuşlar kontrolü gizler/gösterir; kaydırma bunu tetiklemez.
+  // Sayfadaki çift tıklama/çift dokunma kontrolü gizler veya gösterir.
   useEffect(() => {
     let pagePointer:
-      | { pointerId: number; startX: number; startY: number }
+      | {
+          pointerId: number;
+          pointerType: string;
+          startX: number;
+          startY: number;
+        }
+      | null = null;
+    let lastTap:
+      | {
+          pointerType: string;
+          x: number;
+          y: number;
+          time: number;
+        }
       | null = null;
 
     const isInteractiveTarget = (target: EventTarget | null) =>
@@ -156,9 +174,19 @@ export default function Reader({
       );
 
     const onPointerDown = (event: PointerEvent) => {
-      if (event.button !== 0 || isInteractiveTarget(event.target)) return;
+      if (
+        event.button !== 0 ||
+        !event.isPrimary ||
+        isInteractiveTarget(event.target)
+      ) {
+        pagePointer = null;
+        lastTap = null;
+        return;
+      }
+
       pagePointer = {
         pointerId: event.pointerId,
+        pointerType: event.pointerType,
         startX: event.clientX,
         startY: event.clientY,
       };
@@ -171,25 +199,60 @@ export default function Reader({
         event.clientX - pagePointer.startX,
         event.clientY - pagePointer.startY
       );
+
+      const pointer = pagePointer;
       pagePointer = null;
 
-      if (distance <= DRAG_THRESHOLD && !isInteractiveTarget(event.target)) {
-        setControlVisible((current) => !current);
+      if (distance > DRAG_THRESHOLD || isInteractiveTarget(event.target)) {
+        lastTap = null;
+        return;
       }
+
+      const now = performance.now();
+      const isDoubleTap =
+        lastTap !== null &&
+        lastTap.pointerType === pointer.pointerType &&
+        now - lastTap.time <= DOUBLE_TAP_DELAY &&
+        Math.hypot(
+          event.clientX - lastTap.x,
+          event.clientY - lastTap.y
+        ) <= DOUBLE_TAP_DISTANCE;
+
+      if (isDoubleTap) {
+        event.preventDefault();
+        lastTap = null;
+        setControlVisible((current) => !current);
+        return;
+      }
+
+      lastTap = {
+        pointerType: pointer.pointerType,
+        x: event.clientX,
+        y: event.clientY,
+        time: now,
+      };
     };
 
     const onPointerCancel = () => {
       pagePointer = null;
     };
 
+    const onDoubleClick = (event: MouseEvent) => {
+      if (!isInteractiveTarget(event.target)) {
+        event.preventDefault();
+      }
+    };
+
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("pointerup", onPointerUp);
     document.addEventListener("pointercancel", onPointerCancel);
+    document.addEventListener("dblclick", onDoubleClick);
 
     return () => {
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("pointerup", onPointerUp);
       document.removeEventListener("pointercancel", onPointerCancel);
+      document.removeEventListener("dblclick", onDoubleClick);
     };
   }, []);
 
@@ -290,10 +353,11 @@ export default function Reader({
         aria-label={toggleLabel}
         title={toggleLabel}
         className={[
-          "fixed z-50 grid h-14 w-14 touch-none select-none place-items-center",
+          "group fixed z-50 grid h-[60px] w-[60px] touch-none select-none place-items-center",
           "rounded-2xl border border-white/20 bg-black/60 shadow-2xl",
-          "backdrop-blur-md transition-[opacity,transform,background-color] duration-200",
+          "backdrop-blur-md transition-[opacity,transform,background-color,box-shadow] duration-200",
           "hover:bg-black/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/80",
+          "active:scale-90 active:bg-black/85 active:shadow-[0_8px_28px_rgba(0,0,0,0.55)]",
           controlVisible
             ? "scale-100 opacity-75 hover:opacity-100 pointer-events-auto"
             : "scale-75 opacity-0 pointer-events-none",
@@ -305,7 +369,7 @@ export default function Reader({
                 top: controlPosition.y,
               } satisfies CSSProperties)
             : ({
-                right: 20,
+                right: 0,
                 top: "50%",
                 transform: "translateY(-50%)",
               } satisfies CSSProperties)
@@ -313,9 +377,9 @@ export default function Reader({
       >
         <span
           aria-hidden="true"
-          className="grid h-9 w-9 place-items-center rounded-full border-2 border-white/55 bg-white/15 shadow-[0_0_10px_rgba(255,255,255,0.2)]"
+          className="grid h-10 w-10 place-items-center rounded-full border-2 border-white/55 bg-white/15 shadow-[0_0_12px_rgba(255,255,255,0.22)] transition-[transform,background-color,box-shadow] duration-150 group-active:scale-90 group-active:bg-white/25 group-active:shadow-[0_0_18px_rgba(255,255,255,0.45)]"
         >
-          <span className="h-6 w-6 rounded-full border-2 border-white/80 bg-white shadow-[0_0_8px_rgba(255,255,255,0.75)]" />
+          <span className="h-7 w-7 rounded-full border-2 border-white/80 bg-white shadow-[0_0_9px_rgba(255,255,255,0.8)] transition-[transform,opacity,box-shadow] duration-150 group-active:scale-75 group-active:opacity-80 group-active:shadow-[0_0_14px_rgba(255,255,255,1)]" />
         </span>
       </button>
 
