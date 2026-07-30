@@ -125,10 +125,9 @@ export default function Reader({
     },
   } as const;
 
-  // URL'de lang paramını fetch tetiklemeden güncelle
+  // URL'de dil tercihini yeni bir sunucu isteği tetiklemeden güncelle.
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
-    sp.set("ch", String(chapter));
     sp.set("lang", lang);
     const url = `${window.location.pathname}?${sp.toString()}`;
     window.history.replaceState(null, "", url);

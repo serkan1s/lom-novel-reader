@@ -1,37 +1,62 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# LOM
 
-## Getting Started
+Kişisel, İngilizce–Türkçe novel okuyucusu. Novel adıyla iki kaynağı bulur,
+ilk üç bölümü paragraf bazında doğrular, açılan bölümü kalıcı saklar ve sonraki
+beş bölümü hazırlar.
 
-First, run the development server:
+## Yerel geliştirme
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`http://localhost:3000` adresindeki geliştirme hesabı:
 
-You can start editing the page by modifying `app/page.js`. The page auto-updates as you edit the file.
+- Kullanıcı adı: `serkan`
+- Parola: `lom`
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Yerelde hazırlanan kütüphane `.lom-data/` altında JSON olarak saklanır. Mevcut
+Lord of Mysteries seed verisi ilk açılışta otomatik olarak kütüphaneye eklenir.
 
-## Learn More
+## Akış
 
-To learn more about Next.js, take a look at the following resources:
+- Ana sayfa her novel için son okunan bölümü ve toplam bölüm sayısını gösterir.
+- “Yeni novel” Royal Road ve Novel Türk üzerinde ayrı arama yapar.
+- İlk üç bölümün iki dilde paragraf sayıları birebir eşleşirse novel yayınlanır.
+- Bölüm ilk açılışında kaynaktan alınır ve kalıcı saklanır.
+- Açılan bölümden sonraki beş bölüm arka planda hazırlanır.
+- Sonraki bir bölüm eşleşmezse içerik gizlenmez; okuyucunun üstünde neden ve iki
+  kaynak bağlantısı gösterilir.
+- Dil düğmesi mevcut LOM okuyucu deneyimindeki gibi sayfayı yeniden indirmeden
+  İngilizce ve Türkçe arasında geçiş yapar.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Production ayarları
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+`.env.example` dosyasını temel al. Production ortamında şunlar gerekir:
 
-## Deploy on Vercel
+- `LOM_USERNAME`
+- `LOM_PASSWORD_SCRYPT`
+- `LOM_SESSION_SECRET`
+- `BLOB_READ_WRITE_TOKEN`
+- `UPSTASH_REDIS_REST_URL`
+- `UPSTASH_REDIS_REST_TOKEN`
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Parola hash’i üretmek için:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
-# lom
+```bash
+npm run auth:hash -- "güçlü-parolan"
+```
+
+Vercel Blob, novel metadata’sını, bölüm içeriklerini, hazırlama durumunu ve okuma
+ilerlemesini private objeler olarak kalıcı saklar. Upstash yalnızca dağıtık login
+deneme sınırlaması için kullanılır.
+
+## Kontrol
+
+```bash
+npm run check
+npm audit --omit=dev
+```
+
+`npm run check` typecheck, 12 otomatik test ve production build çalıştırır.

@@ -3,11 +3,12 @@
 import { useRouter, useSearchParams } from "next/navigation";
 
 type ButtonsProps = {
+  novelId: string;
   chapter: number;
   maxChapter: number;
 };
 
-export function Buttons({ chapter, maxChapter }: ButtonsProps) {
+export function Buttons({ novelId, chapter, maxChapter }: ButtonsProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const lang = (searchParams?.get("lang") as "tr" | "en") ?? "en";
@@ -27,29 +28,37 @@ export function Buttons({ chapter, maxChapter }: ButtonsProps) {
           nextTitle: "Next Chapter",
         };
 
-  const saveAndReload = (nextChapter: number) => {
+  const openChapter = (nextChapter: number) => {
     if (nextChapter < 1 || nextChapter > maxChapter) return;
 
-    // Var olan tüm query'leri koru; sadece ch'i güncelle
     const sp = new URLSearchParams(searchParams?.toString() ?? "");
-    sp.set("ch", String(nextChapter));
-
-    router.replace(`/?${sp.toString()}`);
+    sp.delete("ch");
+    const query = sp.size ? `?${sp.toString()}` : "";
+    router.push(
+      `/novels/${encodeURIComponent(novelId)}/chapters/${nextChapter}${query}`
+    );
   };
 
   const changeChapter = (type: "dec" | "inc") => {
-    if (type === "dec") saveAndReload(chapter - 1);
-    if (type === "inc") saveAndReload(chapter + 1);
+    if (type === "dec") openChapter(chapter - 1);
+    if (type === "inc") openChapter(chapter + 1);
   };
 
   return (
-    <div className="flex items-center justify-between">
-      {/* Ortada chapter bilgisi */}
-      <div className="text-center font-semibold">
-        {chapter}/{maxChapter}
+    <div className="flex items-center justify-between gap-4">
+      <div className="flex items-center gap-4">
+        <button
+          type="button"
+          onClick={() => router.push("/")}
+          className="rounded-md border border-white/15 px-3 py-2 text-sm text-white/65 transition hover:bg-white/10 hover:text-white"
+        >
+          ← Kütüphane
+        </button>
+        <div className="text-center font-semibold">
+          {chapter}/{maxChapter}
+        </div>
       </div>
 
-      {/* Sağda butonlar */}
       <div className="flex gap-2">
         <button
           onClick={() => changeChapter("dec")}

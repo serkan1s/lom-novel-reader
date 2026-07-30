@@ -153,26 +153,18 @@ const isBetterScore = (
 ) => {
   if (!current) return true;
 
-  if (candidate.structuralChanges !== current.structuralChanges) {
-    return candidate.structuralChanges < current.structuralChanges;
+  const contentDifference = candidate.contentCost - current.contentCost;
+  if (Math.abs(contentDifference) > 1e-9) {
+    return contentDifference < 0;
   }
 
-  return candidate.contentCost < current.contentCost;
+  return candidate.structuralChanges < current.structuralChanges;
 };
 
 const alignParagraphs = (
   enParagraphs: Paragraph[],
   trParagraphs: Paragraph[]
 ): AlignmentStep[] => {
-  if (enParagraphs.length === trParagraphs.length) {
-    return enParagraphs.map((_, index) => ({
-      enStart: index,
-      trStart: index,
-      enCount: 1,
-      trCount: 1,
-    }));
-  }
-
   const enCount = enParagraphs.length;
   const trCount = trParagraphs.length;
   const trToEnLengthRatio =

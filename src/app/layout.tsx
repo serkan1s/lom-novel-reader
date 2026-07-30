@@ -12,13 +12,15 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata = {
-  title: "Lord of Mysteries",
-  description: "Lord of Mysteries",
+  title: "LOM Novel Reader",
+  description: "İngilizce ve Türkçe özel novel okuma kütüphanesi",
 };
 
-export default function RootLayout({ children }) {
+export default function RootLayout({
+  children,
+}: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className="bg-[#262626]">
+    <html lang="tr" className="bg-[#262626]">
       <meta name="theme-color" content="#262626" />
       <meta name="apple-mobile-web-app-capable" content="yes" />
       <meta
