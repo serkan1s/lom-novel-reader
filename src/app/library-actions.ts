@@ -1,29 +1,28 @@
 "use server";
 
-import { after } from "next/server";
-import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
-import { logout, requireSession } from "../lib/auth";
 import {
-  createNovel,
-  prepareNextChapters,
-} from "../lib/library/service";
-import type { CreateNovelResult } from "../lib/library/types";
+  discoverRuntimeNovel,
+  fetchRuntimeChapter,
+} from "../lib/library/runtime";
+import type {
+  CreateNovelResult,
+  NovelRecord,
+} from "../lib/library/types";
 
 export async function createNovelAction(
   _state: CreateNovelResult,
   formData: FormData
 ): Promise<CreateNovelResult> {
-  await requireSession();
   const title = String(formData.get("title") ?? "");
   try {
-    const novel = await createNovel(title);
-    after(() => prepareNextChapters(novel.id, 1));
-    revalidatePath("/");
+    const { novel, chapters } = await discoverRuntimeNovel(title);
     return {
       status: "success",
       novelId: novel.id,
-      message: "Uyuşma var. Novel oluşturuldu ve sonraki bölümler hazırlanıyor.",
+      novel,
+      chapters,
+      message:
+        "Uyuşma var. Novel ve ilk bölümler bu tarayıcıya kaydedildi.",
     };
   } catch (error) {
     return {
@@ -34,7 +33,12 @@ export async function createNovelAction(
   }
 }
 
-export async function logoutAction() {
-  await logout();
-  redirect("/login");
+export async function fetchChapterAction(
+  novel: NovelRecord,
+  order: number
+) {
+  if (!Number.isInteger(order) || order < 1 || order > novel.totalChapters) {
+    throw new Error("Geçersiz bölüm.");
+  }
+  return fetchRuntimeChapter(novel, order);
 }

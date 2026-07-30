@@ -107,4 +107,10 @@ export type NovelCard = {
 export type CreateNovelResult =
   | { status: "idle" }
   | { status: "error"; message: string }
-  | { status: "success"; novelId: string; message: string };
+  | {
+      status: "success";
+      novelId: string;
+      message: string;
+      novel: NovelRecord;
+      chapters: ChapterRecord[];
+    };

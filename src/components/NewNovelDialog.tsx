@@ -1,9 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { createNovelAction } from "../app/library-actions";
+import {
+  saveBrowserChapter,
+  saveBrowserNovel,
+} from "../lib/library/browser-storage";
 import type { CreateNovelResult } from "../lib/library/types";
 
 function CreateButton() {
@@ -21,20 +25,34 @@ function CreateButton() {
 
 export function NewNovelDialog() {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [saved, setSaved] = useState(false);
   const initialState: CreateNovelResult = { status: "idle" };
   const [state, action] = useActionState(createNovelAction, initialState);
 
   useEffect(() => {
-    if (state.status === "success") {
-      dialog.current?.scrollTo({ top: 0 });
-    }
+    if (state.status !== "success") return;
+    let active = true;
+    void (async () => {
+      saveBrowserNovel(state.novel);
+      await Promise.all(state.chapters.map(saveBrowserChapter));
+      if (active) {
+        setSaved(true);
+        dialog.current?.scrollTo({ top: 0 });
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, [state]);
 
   return (
     <>
       <button
         type="button"
-        onClick={() => dialog.current?.showModal()}
+        onClick={() => {
+          setSaved(false);
+          dialog.current?.showModal();
+        }}
         className="whitespace-nowrap rounded-md bg-[#f32d2d] px-4 py-3 font-semibold text-black transition hover:brightness-110 sm:px-5"
       >
         + Yeni novel
@@ -54,8 +72,8 @@ export function NewNovelDialog() {
               </p>
               <h2 className="mt-2 text-2xl font-semibold">İki kaynağı birlikte bul</h2>
               <p className="mt-2 max-w-xl text-sm leading-6 text-white/55">
-                İlk 3 bölüm kontrol edilir. Uyuşursa kalıcı kütüphane kaydı
-                oluşturulur.
+                İlk 3 bölüm kontrol edilir. Uyuşursa novel ve hazırlanan
+                bölümler bu tarayıcıya kaydedilir.
               </p>
             </div>
             <button
@@ -92,7 +110,7 @@ export function NewNovelDialog() {
             </div>
           ) : null}
 
-          {state.status === "success" ? (
+          {state.status === "success" && saved ? (
             <div className="mt-5 flex flex-col gap-4 rounded-md border border-emerald-300/30 bg-emerald-400/10 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="text-sm leading-6 text-emerald-50">
                 <strong className="block">✓ Uyuşma var</strong>

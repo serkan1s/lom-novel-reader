@@ -1,35 +1,56 @@
+"use client";
+
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
 import { NewNovelDialog } from "../components/NewNovelDialog";
-import { requireSession } from "../lib/auth";
-import { getLibraryCards } from "../lib/library/service";
-import { logoutAction } from "./library-actions";
+import {
+  LIBRARY_CHANGED_EVENT,
+  loadBrowserLibrary,
+  progressForNovel,
+  type BrowserLibrary,
+} from "../lib/library/browser-storage";
 
-export const dynamic = "force-dynamic";
+export default function LibraryPage() {
+  const router = useRouter();
+  const [library, setLibrary] = useState<BrowserLibrary | null>(null);
 
-type SearchParams = { ch?: string; lang?: "tr" | "en" };
+  const refresh = useCallback(() => {
+    setLibrary(loadBrowserLibrary());
+  }, []);
 
-export default async function LibraryPage({
-  searchParams,
-}: {
-  searchParams: Promise<SearchParams>;
-}) {
-  const session = await requireSession();
-  const query = (await searchParams) ?? {};
+  useEffect(() => {
+    const searchParams = new URLSearchParams(window.location.search);
+    const oldChapter = searchParams.get("ch");
+    if (oldChapter) {
+      const order = Math.min(
+        1432,
+        Math.max(1, Math.floor(Number(oldChapter) || 1))
+      );
+      const language = searchParams.get("lang") === "tr" ? "tr" : "en";
+      router.replace(
+        `/novels/lord-of-mysteries/chapters/${order}?lang=${language}`
+      );
+      return;
+    }
 
-  // Eski yer imleri yeni kalıcı okuyucu URL'sine taşınır.
-  if (query.ch) {
-    const order = Math.min(
-      1432,
-      Math.max(1, Math.floor(Number(query.ch) || 1))
-    );
-    const language = query.lang === "tr" ? "tr" : "en";
-    redirect(
-      `/novels/lord-of-mysteries/chapters/${order}?lang=${language}`
-    );
-  }
+    refresh();
+    window.addEventListener(LIBRARY_CHANGED_EVENT, refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      window.removeEventListener(LIBRARY_CHANGED_EVENT, refresh);
+      window.removeEventListener("storage", refresh);
+    };
+  }, [refresh, router]);
 
-  const cards = await getLibraryCards();
+  const cards = library?.novels.map((novel) => {
+    const progress = progressForNovel(library, novel);
+    const currentOrder =
+      novel.canonicalChapters.find(
+        (chapter) => chapter.id === progress.lastReadCanonicalChapterId
+      )?.order ?? 1;
+    return { novel, progress, currentOrder };
+  });
 
   return (
     <main className="min-h-screen bg-[#1c1c1c] text-white">
@@ -43,23 +64,10 @@ export default async function LibraryPage({
               LOM
             </Link>
             <p className="mt-1 hidden text-sm text-white/45 sm:block">
-              İngilizce × Türkçe özel novel kütüphanesi
+              İngilizce × Türkçe kişisel novel kütüphanesi
             </p>
           </div>
-          <div className="flex items-center gap-3">
-            <span className="hidden text-sm text-white/45 sm:inline">
-              {session.username}
-            </span>
-            <NewNovelDialog />
-            <form action={logoutAction}>
-              <button
-                type="submit"
-                className="rounded-md border border-white/15 px-4 py-3 text-sm text-white/65 transition hover:bg-white/5 hover:text-white"
-              >
-                Çıkış
-              </button>
-            </form>
-          </div>
+          <NewNovelDialog />
         </div>
       </header>
 
@@ -73,11 +81,13 @@ export default async function LibraryPage({
               Kaldığın yerden devam et
             </h1>
           </div>
-          <p className="text-sm text-white/35">{cards.length} novel</p>
+          <p className="text-sm text-white/35">
+            {cards ? `${cards.length} novel` : "Yükleniyor…"}
+          </p>
         </div>
 
         <div className="grid gap-4 md:grid-cols-2">
-          {cards.map(({ novel, currentOrder, progress }) => {
+          {cards?.map(({ novel, currentOrder, progress }) => {
             const progressPercentage = Math.min(
               100,
               (currentOrder / Math.max(1, novel.totalChapters)) * 100
@@ -98,7 +108,9 @@ export default async function LibraryPage({
                     </p>
                   </div>
                   <span className="shrink-0 rounded-full border border-white/10 bg-black/15 px-3 py-1 text-xs text-white/45">
-                    {novel.status === "completed" ? "Tamamlandı" : "Devam ediyor"}
+                    {novel.status === "completed"
+                      ? "Tamamlandı"
+                      : "Devam ediyor"}
                   </span>
                 </div>
 
@@ -116,7 +128,8 @@ export default async function LibraryPage({
                     />
                   </div>
                   <p className="mt-3 text-xs text-white/30">
-                    {progress.readCanonicalChapterIds.length} bölüm ziyaret edildi
+                    {progress.readCanonicalChapterIds.length} bölüm ziyaret
+                    edildi
                   </p>
                 </div>
 
