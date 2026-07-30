@@ -105,6 +105,9 @@ function productionConfigurationError() {
     !process.env.LOM_USERNAME && "LOM_USERNAME",
     !process.env.LOM_PASSWORD_SCRYPT && "LOM_PASSWORD_SCRYPT",
     !process.env.LOM_SESSION_SECRET && "LOM_SESSION_SECRET",
+    process.env.VERCEL &&
+      !process.env.BLOB_READ_WRITE_TOKEN &&
+      "BLOB_READ_WRITE_TOKEN",
   ].filter((name): name is string => Boolean(name));
   if (!missing.length) return null;
   return `Sunucu girişi henüz yapılandırılmamış. Vercel Environment Variables içine şunları ekle: ${missing.join(
