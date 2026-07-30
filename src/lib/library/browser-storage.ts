@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  createCatalogNovel,
+  VERIFIED_NOVEL_CATALOG,
+} from "./catalog";
 import { createLegacyNovel, LEGACY_NOVEL_ID } from "./legacy";
 import type {
   ChapterRecord,
@@ -16,10 +20,11 @@ export type BrowserLibrary = {
   version: 1;
   novels: NovelRecord[];
   progress: Record<string, NovelProgress>;
+  hiddenNovelIds: string[];
 };
 
 function emptyLibrary(): BrowserLibrary {
-  return { version: 1, novels: [], progress: {} };
+  return { version: 1, novels: [], progress: {}, hiddenNovelIds: [] };
 }
 
 function writeLibrary(library: BrowserLibrary) {
@@ -29,29 +34,88 @@ function writeLibrary(library: BrowserLibrary) {
 
 export function loadBrowserLibrary() {
   let library = emptyLibrary();
+  let changed = false;
   try {
     const raw = window.localStorage.getItem(LIBRARY_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as BrowserLibrary;
+      const parsed = JSON.parse(raw) as BrowserLibrary & {
+        hiddenNovelIds?: string[];
+      };
       if (
         parsed.version === 1 &&
         Array.isArray(parsed.novels) &&
         parsed.progress
       ) {
-        library = parsed;
+        library = {
+          ...parsed,
+          hiddenNovelIds: Array.isArray(parsed.hiddenNovelIds)
+            ? parsed.hiddenNovelIds
+            : [],
+        };
+        changed = !Array.isArray(parsed.hiddenNovelIds);
       }
     }
   } catch {
     library = emptyLibrary();
   }
 
-  if (!library.novels.some((novel) => novel.id === LEGACY_NOVEL_ID)) {
+  const progress = { ...library.progress };
+  const novels = library.novels.map((novel) => {
+    const catalogItem = VERIFIED_NOVEL_CATALOG.find(
+      (candidate) => candidate.id === novel.id
+    );
+    if (!catalogItem || novel.catalogVersion === 1) {
+      return novel;
+    }
+    const catalogNovel = createCatalogNovel(catalogItem);
+
+    const currentProgress = progress[novel.id];
+    if (currentProgress) {
+      const oldOrderById = new Map(
+        novel.canonicalChapters.map((chapter) => [chapter.id, chapter.order])
+      );
+      const newIdByOrder = new Map(
+        catalogNovel.canonicalChapters.map((chapter) => [
+          chapter.order,
+          chapter.id,
+        ])
+      );
+      const lastReadOrder = oldOrderById.get(
+        currentProgress.lastReadCanonicalChapterId
+      );
+      progress[novel.id] = {
+        ...currentProgress,
+        lastReadCanonicalChapterId:
+          (lastReadOrder && newIdByOrder.get(lastReadOrder)) ??
+          catalogNovel.canonicalChapters[0]?.id ??
+          "",
+        readCanonicalChapterIds: Array.from(
+          new Set(
+            currentProgress.readCanonicalChapterIds
+              .map((chapterId) => oldOrderById.get(chapterId))
+              .filter((order): order is number => Boolean(order))
+              .map((order) => newIdByOrder.get(order))
+              .filter((chapterId): chapterId is string => Boolean(chapterId))
+          )
+        ),
+      };
+    }
+    changed = true;
+    return catalogNovel;
+  });
+  library = { ...library, novels, progress };
+
+  if (
+    !library.hiddenNovelIds.includes(LEGACY_NOVEL_ID) &&
+    !library.novels.some((novel) => novel.id === LEGACY_NOVEL_ID)
+  ) {
     library = {
       ...library,
       novels: [createLegacyNovel(), ...library.novels],
     };
-    writeLibrary(library);
+    changed = true;
   }
+  if (changed) writeLibrary(library);
   return library;
 }
 
@@ -83,6 +147,7 @@ export function saveBrowserNovel(novel: NovelRecord) {
   writeLibrary({
     ...library,
     novels,
+    hiddenNovelIds: library.hiddenNovelIds.filter((id) => id !== novel.id),
     progress: {
       ...library.progress,
       [novel.id]: library.progress[novel.id] ?? defaultProgress(novel),
@@ -113,6 +178,49 @@ export function recordBrowserVisit(novel: NovelRecord, order: number) {
       },
     },
   });
+}
+
+export async function removeBrowserNovel(novelId: string) {
+  const library = loadBrowserLibrary();
+  writeLibrary({
+    ...library,
+    novels: library.novels.filter((novel) => novel.id !== novelId),
+    progress: Object.fromEntries(
+      Object.entries(library.progress).filter(([id]) => id !== novelId)
+    ),
+    hiddenNovelIds: Array.from(
+      new Set([...library.hiddenNovelIds, novelId])
+    ),
+  });
+
+  try {
+    const database = await openDatabase();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const transaction = database.transaction(CHAPTER_STORE, "readwrite");
+        const store = transaction.objectStore(CHAPTER_STORE);
+        const request = store.openCursor();
+        request.onsuccess = () => {
+          const cursor = request.result;
+          if (!cursor) return;
+          if (
+            typeof cursor.key === "string" &&
+            cursor.key.startsWith(`${novelId}:`)
+          ) {
+            cursor.delete();
+          }
+          cursor.continue();
+        };
+        request.onerror = () => reject(request.error);
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error);
+      });
+    } finally {
+      database.close();
+    }
+  } catch {
+    // The novel is already removed from localStorage. Cache cleanup is best effort.
+  }
 }
 
 function chapterKey(novelId: string, canonicalChapterId: string) {

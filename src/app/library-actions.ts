@@ -22,7 +22,7 @@ export async function createNovelAction(
       novel,
       chapters,
       message:
-        "Uyuşma var. Novel ve ilk bölümler bu tarayıcıya kaydedildi.",
+        "Uyuşma var. Novel ve ilk bölüm bu tarayıcıya kaydedildi.",
     };
   } catch (error) {
     return {

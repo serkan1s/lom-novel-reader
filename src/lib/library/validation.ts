@@ -10,12 +10,22 @@ function visibleText(html: string) {
   return $.root().text().trim();
 }
 
+function hasMinorParagraphDifference(enParagraphs: number, trParagraphs: number) {
+  const largestCount = Math.max(enParagraphs, trParagraphs);
+  if (largestCount < 10) return enParagraphs === trParagraphs;
+  return Math.abs(enParagraphs - trParagraphs) / largestCount <= 0.1;
+}
+
 export function validateBilingualChapter(enHtml: string, trHtml: string) {
   const warningReasons: string[] = [];
   const enParagraphs = htmlParagraphCount(enHtml);
   const trParagraphs = htmlParagraphCount(trHtml);
   const enLength = htmlTextLength(enHtml);
   const trLength = htmlTextLength(trHtml);
+  const minorParagraphDifference =
+    enLength > 0 &&
+    trLength > 0 &&
+    hasMinorParagraphDifference(enParagraphs, trParagraphs);
 
   if (!enLength) warningReasons.push("İngilizce içerik bulunamadı.");
   if (!trLength) warningReasons.push("Türkçe içerik bulunamadı.");
@@ -25,7 +35,12 @@ export function validateBilingualChapter(enHtml: string, trHtml: string) {
   if (trLength && trParagraphs < 3) {
     warningReasons.push("Türkçe hikâye bloğu sayısı beklenenden az.");
   }
-  if (enLength && trLength && enParagraphs !== trParagraphs) {
+  if (
+    enLength &&
+    trLength &&
+    enParagraphs !== trParagraphs &&
+    !minorParagraphDifference
+  ) {
     warningReasons.push(
       `Paragraf sayıları birebir eşleşmiyor (${enParagraphs} EN / ${trParagraphs} TR).`
     );
@@ -44,6 +59,7 @@ export function validateBilingualChapter(enHtml: string, trHtml: string) {
 
   const alignedParagraphs = createAlignedParagraphs(enHtml, trHtml);
   if (
+    !minorParagraphDifference &&
     alignedParagraphs.some(
       (paragraph) =>
         !visibleText(paragraph.enHtml) || !visibleText(paragraph.trHtml)

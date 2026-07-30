@@ -17,7 +17,7 @@ import type {
 } from "./types";
 import { validateBilingualChapter } from "./validation";
 
-const VALIDATOR_VERSION = "alignment-v3" as const;
+const VALIDATOR_VERSION = "alignment-v4" as const;
 const chapterFetchCache = new Map<string, Promise<SourceChapter>>();
 
 function fetchCachedReference(reference: SourceChapterRef) {
@@ -176,29 +176,27 @@ export async function discoverRuntimeNovel(query: string) {
   const failures: string[] = [];
 
   for (const option of options) {
-    if (option.sampleNovel.canonicalChapters.length < 3) {
-      failures.push("Kaynakta kontrol için en az 3 bölüm yok.");
+    if (!option.sampleNovel.canonicalChapters.length) {
+      failures.push("Kaynakta kontrol için bölüm yok.");
       continue;
     }
     const chapters: ChapterRecord[] = [];
     try {
-      for (const order of [1, 2, 3]) {
-        const chapter = await fetchRuntimeChapter(option.sampleNovel, order);
-        if (chapter.status !== "ready") {
-          throw new Error(chapter.warningReasons.join(" "));
-        }
-        chapters.push(chapter);
+      const chapter = await fetchRuntimeChapter(option.sampleNovel, 1);
+      if (chapter.status !== "ready") {
+        throw new Error(chapter.warningReasons.join(" "));
       }
+      chapters.push(chapter);
       return { novel: option.novel, chapters };
     } catch (error) {
       failures.push(
-        error instanceof Error ? error.message : "İlk bölümler uyuşmadı."
+        error instanceof Error ? error.message : "İlk bölüm uyuşmadı."
       );
     }
   }
 
   throw new Error(
-    `İlk 3 bölümde birebir paragraf eşleşmesi bulunan bir kaynak çifti yok. ${
+    `İlk bölümde uyumlu paragraf yapısı bulunan bir kaynak çifti yok. ${
       Array.from(new Set(failures)).slice(0, 3).join(" ")
     }`.trim()
   );

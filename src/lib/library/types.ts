@@ -55,6 +55,7 @@ export type NovelRecord = {
   sourceRoots: Partial<Record<Locale, string>>;
   sourceNovelIds: Partial<Record<Locale, string>>;
   canonicalChapters: CanonicalChapter[];
+  catalogVersion?: 1;
   legacySeed?: boolean;
   createdAt: string;
   updatedAt: string;
@@ -84,7 +85,7 @@ export type ChapterRecord = {
   en: ChapterLanguage;
   tr: ChapterLanguage;
   alignedParagraphs: AlignedParagraph[];
-  validatorVersion: "alignment-v3";
+  validatorVersion: "alignment-v4";
   preparedAt: string;
 };
 

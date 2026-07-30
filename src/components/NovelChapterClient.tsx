@@ -35,7 +35,7 @@ async function cachedOrFetch(novel: NovelRecord, order: number) {
   if (!canonical) throw new Error("Bölüm bulunamadı.");
 
   const cached = await getBrowserChapter(novel.id, canonical.id);
-  if (cached?.validatorVersion === "alignment-v3") return cached;
+  if (cached?.validatorVersion === "alignment-v4") return cached;
 
   const chapter = await fetchChapterAction(novel, order);
   await saveBrowserChapter(chapter);

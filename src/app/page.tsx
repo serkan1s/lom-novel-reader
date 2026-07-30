@@ -8,6 +8,7 @@ import {
   LIBRARY_CHANGED_EVENT,
   loadBrowserLibrary,
   progressForNovel,
+  removeBrowserNovel,
   type BrowserLibrary,
 } from "../lib/library/browser-storage";
 
@@ -18,6 +19,18 @@ export default function LibraryPage() {
   const refresh = useCallback(() => {
     setLibrary(loadBrowserLibrary());
   }, []);
+
+  const removeFromHome = useCallback(
+    async (novelId: string, title: string) => {
+      const confirmed = window.confirm(
+        `${title} ve okuma ilerlemesi bu tarayıcıdan kaldırılacak.`
+      );
+      if (!confirmed) return;
+      await removeBrowserNovel(novelId);
+      refresh();
+    },
+    [refresh]
+  );
 
   useEffect(() => {
     const searchParams = new URLSearchParams(window.location.search);
@@ -67,7 +80,9 @@ export default function LibraryPage() {
               İngilizce × Türkçe kişisel novel kütüphanesi
             </p>
           </div>
-          <NewNovelDialog />
+          <NewNovelDialog
+            addedNovelIds={library?.novels.map((novel) => novel.id) ?? []}
+          />
         </div>
       </header>
 
@@ -96,7 +111,7 @@ export default function LibraryPage() {
             return (
               <article
                 key={novel.id}
-                className="group rounded-xl border border-white/10 bg-[#272727] p-6 shadow-[0_16px_50px_rgba(0,0,0,0.16)] transition hover:border-white/20"
+                className="group min-w-0 rounded-xl border border-white/10 bg-[#272727] p-6 shadow-[0_16px_50px_rgba(0,0,0,0.16)] transition hover:border-white/20"
               >
                 <div className="flex items-start justify-between gap-5">
                   <div className="min-w-0">
@@ -133,13 +148,24 @@ export default function LibraryPage() {
                   </p>
                 </div>
 
-                <Link
-                  href={continueHref}
-                  className="mt-7 flex w-full items-center justify-between rounded-md bg-white px-4 py-3 font-semibold text-black transition group-hover:bg-[#f32d2d]"
-                >
-                  <span>Okumaya devam et · Bölüm {currentOrder}</span>
-                  <span aria-hidden="true">→</span>
-                </Link>
+                <div className="mt-7 grid gap-2">
+                  <Link
+                    href={continueHref}
+                    className="flex w-full items-center justify-between rounded-md bg-white px-4 py-3 font-semibold text-black transition group-hover:bg-[#f32d2d]"
+                  >
+                    <span className="min-w-0 truncate">
+                      Okumaya devam et · Bölüm {currentOrder}
+                    </span>
+                    <span aria-hidden="true">→</span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => void removeFromHome(novel.id, novel.title)}
+                    className="rounded-md px-4 py-2 text-sm text-white/35 transition hover:bg-white/5 hover:text-white/70"
+                  >
+                    Anasayfadan kaldır
+                  </button>
+                </div>
               </article>
             );
           })}
