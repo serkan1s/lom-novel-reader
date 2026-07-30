@@ -14,6 +14,7 @@ const ALLOWED_HOSTS = new Set([
 ]);
 
 const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
+const READER_HOST = "r.jina.ai";
 
 export class SourceFetchError extends Error {
   constructor(
@@ -42,37 +43,87 @@ function assertAllowedUrl(rawUrl: string) {
   return url;
 }
 
-export async function fetchSourceText(
-  rawUrl: string,
-  options: { method?: "GET" | "POST" } = {}
+function readerUrlFor(sourceUrl: URL) {
+  return new URL(
+    `https://${READER_HOST}/http://${sourceUrl.host}${sourceUrl.pathname}${sourceUrl.search}`
+  );
+}
+
+function assertReaderUrl(rawUrl: string) {
+  const url = new URL(rawUrl);
+  if (url.protocol !== "https:" || url.hostname !== READER_HOST) {
+    throw new SourceFetchError(
+      "Okuma geçidi beklenmeyen bir adrese yönlendirdi.",
+      "invalid-content"
+    );
+  }
+}
+
+async function fetchWithTimeout(
+  url: URL,
+  options: RequestInit,
+  timeoutMs: number
 ) {
-  const url = assertAllowedUrl(rawUrl);
-  let response: Response;
   try {
-    response = await fetch(url, {
-      method: options.method ?? "GET",
+    return await fetch(url, {
+      ...options,
       cache: "no-store",
       redirect: "follow",
-      signal: AbortSignal.timeout(10_000),
-      headers: {
-        Accept: "text/html,application/json;q=0.9",
-        "User-Agent": "LOM personal bilingual reader/1.0",
-      },
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {
     if (
       error instanceof DOMException ||
-      (error instanceof Error && error.name === "TimeoutError")
+      (error instanceof Error &&
+        (error.name === "TimeoutError" || error.name === "AbortError"))
     ) {
-      throw new SourceFetchError("Kaynak isteği zaman aşımına uğradı.", "timeout");
+      throw new SourceFetchError(
+        "Kaynak isteği zaman aşımına uğradı.",
+        "timeout"
+      );
     }
     throw new SourceFetchError(
       error instanceof Error ? error.message : "Kaynak bağlantı hatası.",
       "upstream"
     );
   }
+}
 
+export async function fetchSourceText(
+  rawUrl: string,
+  options: { method?: "GET" | "POST" } = {}
+) {
+  const url = assertAllowedUrl(rawUrl);
+  const method = options.method ?? "GET";
+  let response = await fetchWithTimeout(
+    url,
+    {
+      method,
+      headers: {
+        Accept: "text/html,application/json;q=0.9",
+        "User-Agent": "LOM personal bilingual reader/1.0",
+      },
+    },
+    10_000
+  );
   assertAllowedUrl(response.url);
+
+  if (response.status === 403 && method === "GET") {
+    response = await fetchWithTimeout(
+      readerUrlFor(url),
+      {
+        method: "GET",
+        headers: {
+          Accept: "text/html",
+          "User-Agent": "LOM personal bilingual reader/1.0",
+          "X-Return-Format": "html",
+        },
+      },
+      20_000
+    );
+    assertReaderUrl(response.url);
+  }
+
   if (response.status === 403) {
     throw new SourceFetchError("Kaynak erişimi engelledi (403).", "blocked");
   }
