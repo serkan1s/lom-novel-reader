@@ -37,9 +37,10 @@ async function cachedOrFetch(novel: NovelRecord, order: number) {
   const cached = await getBrowserChapter(novel.id, canonical.id);
   if (cached?.validatorVersion === "alignment-v4") return cached;
 
-  const chapter = await fetchChapterAction(novel, order);
-  await saveBrowserChapter(chapter);
-  return chapter;
+  const result = await fetchChapterAction(novel, order);
+  if (result.status === "error") throw new Error(result.message);
+  await saveBrowserChapter(result.chapter);
+  return result.chapter;
 }
 
 async function prefetchNextChapters(novel: NovelRecord, order: number) {
