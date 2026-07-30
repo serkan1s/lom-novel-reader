@@ -1,8 +1,6 @@
 import { Suspense } from "react";
 import { NovelChapterClient } from "../../../../../components/NovelChapterClient";
 
-export const preferredRegion = "fra1";
-
 type ReaderPageProps = {
   params: Promise<{ novelId: string; chapter: string }>;
   searchParams: Promise<{ lang?: "tr" | "en" }>;
