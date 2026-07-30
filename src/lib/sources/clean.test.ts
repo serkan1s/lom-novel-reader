@@ -10,6 +10,7 @@ import { fetchSourceText, SourceFetchError } from "./http";
 test("normalizes novel titles for deterministic matching", () => {
   assert.equal(normalizeTitle("  The—Perfect RUN! "), "the perfect run");
   assert.equal(titleScore("The Perfect Run", "The Perfect Run"), 1);
+  assert.equal(titleScore("Lord of Mysteries", "Lord of the Mysteries"), 0.98);
   assert.ok(titleScore("Perfect Run", "The Perfect Run") >= 0.85);
 });
 

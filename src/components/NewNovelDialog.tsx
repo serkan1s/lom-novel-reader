@@ -70,10 +70,16 @@ export function NewNovelDialog() {
               <p className="text-xs font-bold tracking-[0.18em] text-white/40">
                 YENİ NOVEL
               </p>
-              <h2 className="mt-2 text-2xl font-semibold">İki kaynağı birlikte bul</h2>
+              <h2 className="mt-2 text-2xl font-semibold">
+                İki dili birlikte bul
+              </h2>
               <p className="mt-2 max-w-xl text-sm leading-6 text-white/55">
-                İlk 3 bölüm kontrol edilir. Uyuşursa novel ve hazırlanan
-                bölümler bu tarayıcıya kaydedilir.
+                3 İngilizce ve 3 Türkçe kaynak taranır. İlk 3 bölümde
+                paragraflar birebir uyuşursa novel bu tarayıcıya kaydedilir.
+              </p>
+              <p className="mt-2 max-w-xl text-xs leading-5 text-white/35">
+                EN: Royal Road, NovelBin, NovelRoll · TR: Novel Türk, Novel
+                Oku TR, Novel Gecesi
               </p>
             </div>
             <button

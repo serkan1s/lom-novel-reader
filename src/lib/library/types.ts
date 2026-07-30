@@ -10,7 +10,14 @@ export type PreparationStatus =
   | "failed"
   | "blocked";
 
-export type SourceKey = "royal-road" | "novel-turk" | "legacy-seed";
+export type SourceKey =
+  | "royal-road"
+  | "novel-bin"
+  | "novel-roll"
+  | "novel-turk"
+  | "novel-oku-tr"
+  | "novel-gecesi"
+  | "legacy-seed";
 
 export type NovelCandidate = {
   source: SourceKey;

@@ -3,6 +3,14 @@ const ALLOWED_HOSTS = new Set([
   "royalroad.com",
   "novelturk.com",
   "www.novelturk.com",
+  "novelbin.cc",
+  "www.novelbin.cc",
+  "novelroll.com",
+  "www.novelroll.com",
+  "novelokutr.net",
+  "www.novelokutr.net",
+  "novelgecesi.com",
+  "www.novelgecesi.com",
 ]);
 
 const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
@@ -34,11 +42,15 @@ function assertAllowedUrl(rawUrl: string) {
   return url;
 }
 
-export async function fetchSourceText(rawUrl: string) {
+export async function fetchSourceText(
+  rawUrl: string,
+  options: { method?: "GET" | "POST" } = {}
+) {
   const url = assertAllowedUrl(rawUrl);
   let response: Response;
   try {
     response = await fetch(url, {
+      method: options.method ?? "GET",
       cache: "no-store",
       redirect: "follow",
       signal: AbortSignal.timeout(10_000),

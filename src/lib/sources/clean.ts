@@ -17,6 +17,15 @@ export function titleScore(query: string, candidate: string) {
   const normalizedCandidate = normalizeTitle(candidate);
   if (!normalizedQuery || !normalizedCandidate) return 0;
   if (normalizedQuery === normalizedCandidate) return 1;
+  const comparableQuery = normalizedQuery
+    .split(" ")
+    .filter((token) => token !== "the" && token !== "novel")
+    .join(" ");
+  const comparableCandidate = normalizedCandidate
+    .split(" ")
+    .filter((token) => token !== "the" && token !== "novel")
+    .join(" ");
+  if (comparableQuery && comparableQuery === comparableCandidate) return 0.98;
   if (
     normalizedCandidate.includes(normalizedQuery) ||
     normalizedQuery.includes(normalizedCandidate)

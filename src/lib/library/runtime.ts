@@ -5,9 +5,10 @@ import {
   sanitizeStoryHtml,
 } from "../sources/clean";
 import {
-  discoverNovel,
+  discoverNovelOptions,
   fetchChapterReference,
 } from "../sources";
+import type { SourceChapter } from "../sources/types";
 import type {
   ChapterLanguage,
   ChapterRecord,
@@ -17,6 +18,20 @@ import type {
 import { validateBilingualChapter } from "./validation";
 
 const VALIDATOR_VERSION = "alignment-v3" as const;
+const chapterFetchCache = new Map<string, Promise<SourceChapter>>();
+
+function fetchCachedReference(reference: SourceChapterRef) {
+  const key = `${reference.source}:${reference.url}`;
+  const cached = chapterFetchCache.get(key);
+  if (cached) return cached;
+  if (chapterFetchCache.size >= 300) chapterFetchCache.clear();
+  const request = fetchChapterReference(reference).catch((error) => {
+    chapterFetchCache.delete(key);
+    throw error;
+  });
+  chapterFetchCache.set(key, request);
+  return request;
+}
 
 function emptyLanguage(
   heading: string,
@@ -45,26 +60,27 @@ async function fetchLanguage(
     );
   }
 
-  try {
-    const chapters = await Promise.all(
-      references.map((reference) => fetchChapterReference(reference))
-    );
-    const contentHtml = chapters.map((chapter) => chapter.contentHtml).join("\n");
-    return {
-      heading:
-        chapters.map((chapter) => chapter.heading).join(" / ") ||
-        fallbackHeading,
-      contentHtml,
-      sourceUrls: chapters.map((chapter) => chapter.sourceUrl),
-      sourceHash: contentHash(contentHtml),
-    } satisfies ChapterLanguage;
-  } catch (error) {
-    return emptyLanguage(
-      fallbackHeading,
-      references.map((reference) => reference.url),
-      error instanceof Error ? error.message : "Kaynak bölüm alınamadı."
-    );
+  const errors: string[] = [];
+  for (const reference of references) {
+    try {
+      const chapter = await fetchCachedReference(reference);
+      return {
+        heading: chapter.heading || fallbackHeading,
+        contentHtml: chapter.contentHtml,
+        sourceUrls: [chapter.sourceUrl],
+        sourceHash: contentHash(chapter.contentHtml),
+      } satisfies ChapterLanguage;
+    } catch (error) {
+      errors.push(
+        error instanceof Error ? error.message : "Kaynak bölüm alınamadı."
+      );
+    }
   }
+  return emptyLanguage(
+    fallbackHeading,
+    references.map((reference) => reference.url),
+    Array.from(new Set(errors)).join(" · ")
+  );
 }
 
 async function prepareLegacyChapter(novel: NovelRecord, order: number) {
@@ -156,21 +172,34 @@ export async function fetchRuntimeChapter(novel: NovelRecord, order: number) {
 }
 
 export async function discoverRuntimeNovel(query: string) {
-  const novel = await discoverNovel(query);
-  const sampleOrders = novel.canonicalChapters
-    .slice(0, 3)
-    .map((chapter) => chapter.order);
-  const chapters: ChapterRecord[] = [];
+  const options = await discoverNovelOptions(query);
+  const failures: string[] = [];
 
-  for (const order of sampleOrders) {
-    const chapter = await fetchRuntimeChapter(novel, order);
-    if (chapter.status !== "ready") {
-      throw new Error(
-        `İlk bölümler yeterince uyuşmadı: ${chapter.warningReasons.join(" ")}`
+  for (const option of options) {
+    if (option.sampleNovel.canonicalChapters.length < 3) {
+      failures.push("Kaynakta kontrol için en az 3 bölüm yok.");
+      continue;
+    }
+    const chapters: ChapterRecord[] = [];
+    try {
+      for (const order of [1, 2, 3]) {
+        const chapter = await fetchRuntimeChapter(option.sampleNovel, order);
+        if (chapter.status !== "ready") {
+          throw new Error(chapter.warningReasons.join(" "));
+        }
+        chapters.push(chapter);
+      }
+      return { novel: option.novel, chapters };
+    } catch (error) {
+      failures.push(
+        error instanceof Error ? error.message : "İlk bölümler uyuşmadı."
       );
     }
-    chapters.push(chapter);
   }
 
-  return { novel, chapters };
+  throw new Error(
+    `İlk 3 bölümde birebir paragraf eşleşmesi bulunan bir kaynak çifti yok. ${
+      Array.from(new Set(failures)).slice(0, 3).join(" ")
+    }`.trim()
+  );
 }
