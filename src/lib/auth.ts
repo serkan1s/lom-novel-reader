@@ -6,6 +6,10 @@ import {
 } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import {
+  clearLoginAttempts,
+  incrementLoginAttempt,
+} from "./login-rate-limit";
 
 const SESSION_COOKIE = "lom_session";
 const SESSION_SECONDS = 60 * 60 * 24 * 7;
@@ -17,8 +21,6 @@ type SessionPayload = {
   username: string;
   expiresAt: number;
 };
-
-const localAttempts = new Map<string, { count: number; expiresAt: number }>();
 
 function safeEqualText(left: string, right: string) {
   const leftBuffer = Buffer.from(left);
@@ -67,6 +69,12 @@ function createSessionToken(username: string) {
 
 function readSessionToken(token: string | undefined) {
   if (!token) return null;
+  if (
+    process.env.NODE_ENV === "production" &&
+    !process.env.LOM_SESSION_SECRET
+  ) {
+    return null;
+  }
   const [encoded, signature] = token.split(".");
   if (!encoded || !signature || !safeEqualText(sign(encoded), signature)) {
     return null;
@@ -91,52 +99,24 @@ async function rateLimitKey(username: string) {
   return `lom:login:${ip}:${username.toLocaleLowerCase("en")}`;
 }
 
-async function incrementLoginAttempt(key: string) {
-  const redisUrl = process.env.UPSTASH_REDIS_REST_URL;
-  const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (redisUrl && redisToken) {
-    const response = await fetch(`${redisUrl}/pipeline`, {
-      method: "POST",
-      cache: "no-store",
-      headers: {
-        Authorization: `Bearer ${redisToken}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify([
-        ["INCR", key],
-        ["EXPIRE", key, 900, "NX"],
-      ]),
-    });
-    if (!response.ok) throw new Error("Login rate limiter yanıt vermedi.");
-    const result = (await response.json()) as Array<{ result?: number }>;
-    return Number(result[0]?.result ?? 1);
-  }
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("Production login rate limiter yapılandırılmamış.");
-  }
-  const now = Date.now();
-  const current = localAttempts.get(key);
-  const next =
-    !current || current.expiresAt <= now
-      ? { count: 1, expiresAt: now + 15 * 60 * 1000 }
-      : { ...current, count: current.count + 1 };
-  localAttempts.set(key, next);
-  return next.count;
-}
-
-async function clearLoginAttempts(key: string) {
-  localAttempts.delete(key);
-  const redisUrl = process.env.UPSTASH_REDIS_REST_URL;
-  const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (!redisUrl || !redisToken) return;
-  await fetch(`${redisUrl}/del/${encodeURIComponent(key)}`, {
-    method: "POST",
-    cache: "no-store",
-    headers: { Authorization: `Bearer ${redisToken}` },
-  }).catch(() => undefined);
+function productionConfigurationError() {
+  if (process.env.NODE_ENV !== "production") return null;
+  const missing = [
+    !process.env.LOM_USERNAME && "LOM_USERNAME",
+    !process.env.LOM_PASSWORD_SCRYPT && "LOM_PASSWORD_SCRYPT",
+    !process.env.LOM_SESSION_SECRET && "LOM_SESSION_SECRET",
+  ].filter((name): name is string => Boolean(name));
+  if (!missing.length) return null;
+  return `Sunucu girişi henüz yapılandırılmamış. Vercel Environment Variables içine şunları ekle: ${missing.join(
+    ", "
+  )}.`;
 }
 
 export async function login(username: string, password: string) {
+  const configurationError = productionConfigurationError();
+  if (configurationError) {
+    return { ok: false as const, message: configurationError };
+  }
   const normalizedUsername = username.normalize("NFKC").trim();
   const expectedUsername = process.env.LOM_USERNAME ?? DEV_USERNAME;
   const key = await rateLimitKey(normalizedUsername);

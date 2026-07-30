@@ -39,8 +39,11 @@ Lord of Mysteries seed verisi ilk açılışta otomatik olarak kütüphaneye ekl
 - `LOM_PASSWORD_SCRYPT`
 - `LOM_SESSION_SECRET`
 - `BLOB_READ_WRITE_TOKEN`
-- `UPSTASH_REDIS_REST_URL`
-- `UPSTASH_REDIS_REST_TOKEN`
+
+Dağıtık login deneme sınırlaması istersen ayrıca
+`UPSTASH_REDIS_REST_URL` ve `UPSTASH_REDIS_REST_TOKEN` ekleyebilirsin. Bunlar
+olmadan uygulama Vercel instance’ı içinde çalışan yerel sınıra geri döner; login
+sayfası çökmez.
 
 Parola hash’i üretmek için:
 
@@ -49,8 +52,8 @@ npm run auth:hash -- "güçlü-parolan"
 ```
 
 Vercel Blob, novel metadata’sını, bölüm içeriklerini, hazırlama durumunu ve okuma
-ilerlemesini private objeler olarak kalıcı saklar. Upstash yalnızca dağıtık login
-deneme sınırlaması için kullanılır.
+ilerlemesini private objeler olarak kalıcı saklar. Upstash yalnızca isteğe bağlı
+dağıtık login deneme sınırlaması için kullanılır.
 
 ## Kontrol
 
