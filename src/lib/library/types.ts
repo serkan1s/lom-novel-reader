@@ -13,6 +13,7 @@ export type PreparationStatus =
 export type SourceKey =
   | "royal-road"
   | "novel-bin"
+  | "novel-full"
   | "novel-roll"
   | "novel-turk"
   | "novel-oku-tr"
@@ -54,9 +55,10 @@ export type NovelRecord = {
   sourceRoots: Partial<Record<Locale, string>>;
   sourceNovelIds: Partial<Record<Locale, string>>;
   canonicalChapters: CanonicalChapter[];
-  catalogVersion?: 1 | 2;
+  catalogVersion?: 1 | 2 | 3;
+  catalogSignature?: string;
   catalogSources?: {
-    en: "novel-bin";
+    en: "novel-bin" | "novel-full";
     tr: "novel-oku-tr" | "novel-gecesi";
     trChapterPad?: number;
   };

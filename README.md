@@ -1,8 +1,8 @@
 # LOM
 
-Kişisel, İngilizce–Türkçe novel okuyucusu. Yayın öncesinde ilk bölümü
-karşılaştırılmış geniş katalogdan novel ekler, açılan bölümü kalıcı saklar ve
-sonraki beş bölümü hazırlar.
+Kişisel, İngilizce–Türkçe novel okuyucusu. Her production build öncesinde
+kaynaklardan yeniden doğrulanan katalogdan novel ekler, açılan bölümü kalıcı
+saklar ve sonraki beş bölümü hazırlar.
 
 ## Yerel geliştirme
 
@@ -19,10 +19,14 @@ harici storage kurulumu gerekmez.
 - Ana sayfa her novel için son okunan bölümü ve toplam bölüm sayısını gösterir.
 - “Yeni novel” çalışma anında kaynak araması yapmadan doğrulanmış kataloğu
   gösterir.
-- Katalogdaki 70 novelin İngilizce kaynağı NovelBin; Türkçe kaynağı Novel Oku
-  TR veya Novel Gecesi’dir.
-- İlk bölümün iki dilde hikâye akışı yayın öncesinde kontrol edilir. Anlamlı
-  kayma oluşturmayan küçük paragraf bölme farkları kabul edilir.
+- Build üreticisi 100 adayı kontrol eder ve iki dilde kullanılabilir en az 90
+  novel bulamazsa build’i durdurur. Güncel başarılı üretim 94 novel içerir.
+- 16 sitelik kaynak havuzunun çalışan adaptörleri İngilizce için NovelBin,
+  NovelFull, NovelRoll ve Royal Road; Türkçe için Novel Oku TR, Novel Türk ve
+  Novel Gecesi’dir. Diğer kayıtlar yedek kaynak araştırması için tutulur.
+- İlk bölümün iki dilde hikâye akışı build sırasında kontrol edilir. Metinler
+  dolu ve uzunlukları uyumluysa yalnızca paragraf bölme farkı novelin
+  reddedilmesine neden olmaz; katalogda uyarılı olarak işaretlenir.
 - Novel metadata'sı ve okuma ilerlemesi tarayıcının `localStorage` alanında,
   hazırlanan bölümler ise daha geniş kapasiteli `IndexedDB` alanında saklanır.
 - Bölüm ilk açılışında kaynaktan alınır ve aynı tarayıcıda kalıcı saklanır.
@@ -32,9 +36,15 @@ harici storage kurulumu gerekmez.
 - Dil düğmesi mevcut LOM okuyucu deneyimindeki gibi sayfayı yeniden indirmeden
   İngilizce ve Türkçe arasında geçiş yapar.
 
-Katalog kayıtları yalnızca kaynak kimliklerini saklar; binlerce bölümün adresi
-gerektiğinde üretilir. Bu sayede büyük noveller `localStorage` sınırını
-doldurmaz.
+Repoda statik `data/catalog.json` bulunmaz. `scripts/catalog/seeds.ts` yalnızca
+100 adayın kaynak ipuçlarını tutar; `scripts/build-catalog.ts` gerçek kataloğu
+her build’de yeniden üretir. Katalog kayıtları yalnızca kaynak kimliklerini
+saklar; binlerce bölümün adresi gerektiğinde üretilir. Bu sayede büyük noveller
+`localStorage` sınırını doldurmaz.
+
+```bash
+npm run catalog:build
+```
 
 ## Kalıcılık
 

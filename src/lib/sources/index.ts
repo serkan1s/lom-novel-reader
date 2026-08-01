@@ -8,6 +8,7 @@ import type {
 } from "../library/types";
 import { normalizeTitle } from "./clean";
 import { novelBinAdapter } from "./novel-bin";
+import { novelFullAdapter } from "./novel-full";
 import { novelGecesiAdapter } from "./novel-gecesi";
 import { novelOkuTrAdapter } from "./novel-oku-tr";
 import { novelRollAdapter } from "./novel-roll";
@@ -22,6 +23,7 @@ import type {
 const adapters: Record<SourceKey, NovelSourceAdapter | undefined> = {
   "royal-road": royalRoadAdapter,
   "novel-bin": novelBinAdapter,
+  "novel-full": novelFullAdapter,
   "novel-roll": novelRollAdapter,
   "novel-turk": novelTurkAdapter,
   "novel-oku-tr": novelOkuTrAdapter,
@@ -31,6 +33,7 @@ const adapters: Record<SourceKey, NovelSourceAdapter | undefined> = {
 const englishAdapters = [
   royalRoadAdapter,
   novelBinAdapter,
+  novelFullAdapter,
   novelRollAdapter,
 ] as const;
 const turkishAdapters = [
@@ -42,6 +45,7 @@ const turkishAdapters = [
 const sourceNames: Record<SourceKey, string> = {
   "royal-road": "Royal Road",
   "novel-bin": "NovelBin",
+  "novel-full": "NovelFull",
   "novel-roll": "NovelRoll",
   "novel-turk": "Novel Türk",
   "novel-oku-tr": "Novel Oku TR",

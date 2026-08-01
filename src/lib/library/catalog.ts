@@ -1,4 +1,7 @@
-import catalogData from "../../../data/catalog.json";
+import {
+  GENERATED_CATALOG_META,
+  GENERATED_NOVEL_CATALOG,
+} from "../../generated/catalog.generated";
 import type {
   CanonicalChapter,
   NovelRecord,
@@ -11,17 +14,34 @@ export type VerifiedNovelCatalogItem = {
   author: string;
   totalChapters: number;
   status: NovelRecord["status"];
-  englishSource: "novel-bin";
+  englishSource: "novel-bin" | "novel-full";
   turkishSource: "novel-oku-tr" | "novel-gecesi";
   englishSlug: string;
   turkishSlug: string;
   turkishChapterPad?: number;
+  verificationStatus?: "ready" | "warning";
 };
 
 export const VERIFIED_NOVEL_CATALOG =
-  catalogData as VerifiedNovelCatalogItem[];
+  GENERATED_NOVEL_CATALOG as unknown as VerifiedNovelCatalogItem[];
+export const VERIFIED_NOVEL_CATALOG_META = GENERATED_CATALOG_META;
 
 const PUBLISHED_AT = "2026-08-01T00:00:00.000Z";
+
+function catalogSignature(item: VerifiedNovelCatalogItem) {
+  return [
+    item.title,
+    item.titleTr,
+    item.author,
+    item.totalChapters,
+    item.status,
+    item.englishSource,
+    item.englishSlug,
+    item.turkishSource,
+    item.turkishSlug,
+    item.turkishChapterPad ?? 0,
+  ].join(":");
+}
 
 function normalizeCatalogSearch(value: string) {
   return value
@@ -47,6 +67,7 @@ export function canonicalChapterId(novelId: string, order: number) {
 
 function catalogChapter(novel: NovelRecord, order: number): CanonicalChapter {
   const englishSlug = novel.sourceNovelIds.en!;
+  const englishSource = novel.catalogSources!.en;
   const turkishSlug = novel.sourceNovelIds.tr!;
   const turkishSource = novel.catalogSources!.tr;
   const paddedOrder = String(order).padStart(
@@ -57,6 +78,12 @@ function catalogChapter(novel: NovelRecord, order: number): CanonicalChapter {
     turkishSource === "novel-oku-tr"
       ? `https://novelokutr.net/novel/${turkishSlug}/bolum-${paddedOrder}/`
       : `https://www.novelgecesi.com/${turkishSlug}/${order}`;
+  const englishUrl =
+    englishSource === "novel-full"
+      ? `https://novelfull.com/${englishSlug}.html?page=${Math.ceil(
+          order / 50
+        )}`
+      : `https://www.novelbin.cc/book/${englishSlug}/chapter-${order}`;
 
   return {
     id: canonicalChapterId(novel.id, order),
@@ -64,11 +91,11 @@ function catalogChapter(novel: NovelRecord, order: number): CanonicalChapter {
     title: `Chapter ${order}`,
     enRefs: [
       {
-        source: "novel-bin",
+        source: englishSource,
         sourceId: `${englishSlug}:${order}`,
         number: order,
         title: `Chapter ${order}`,
-        url: `https://www.novelbin.cc/book/${englishSlug}/chapter-${order}`,
+        url: englishUrl,
       },
     ],
     trRefs: [
@@ -91,7 +118,10 @@ export function getNovelChapter(novel: NovelRecord, order: number) {
   ) {
     return undefined;
   }
-  if (novel.catalogVersion === 2 && novel.catalogSources) {
+  if (
+    (novel.catalogVersion === 2 || novel.catalogVersion === 3) &&
+    novel.catalogSources
+  ) {
     return catalogChapter(novel, order);
   }
   return novel.canonicalChapters.find((chapter) => chapter.order === order);
@@ -129,7 +159,10 @@ export function createCatalogNovel(
     totalChapters: item.totalChapters,
     status: item.status,
     sourceRoots: {
-      en: `https://www.novelbin.cc/book/${item.englishSlug}/`,
+      en:
+        item.englishSource === "novel-full"
+          ? `https://novelfull.com/${item.englishSlug}.html`
+          : `https://www.novelbin.cc/book/${item.englishSlug}/`,
       tr:
         item.turkishSource === "novel-oku-tr"
           ? `https://novelokutr.net/novel/${item.turkishSlug}/`
@@ -140,13 +173,14 @@ export function createCatalogNovel(
       tr: item.turkishSlug,
     },
     canonicalChapters: [],
-    catalogVersion: 2,
+    catalogVersion: 3,
+    catalogSignature: catalogSignature(item),
     catalogSources: {
       en: item.englishSource,
       tr: item.turkishSource,
       trChapterPad: item.turkishChapterPad,
     },
     createdAt: PUBLISHED_AT,
-    updatedAt: PUBLISHED_AT,
+    updatedAt: VERIFIED_NOVEL_CATALOG_META.generatedAt,
   };
 }

@@ -5,6 +5,8 @@ const ALLOWED_HOSTS = new Set([
   "www.novelturk.com",
   "novelbin.cc",
   "www.novelbin.cc",
+  "novelfull.com",
+  "www.novelfull.com",
   "novelroll.com",
   "www.novelroll.com",
   "novelokutr.net",

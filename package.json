@@ -5,11 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "next dev",
+    "catalog:build": "tsx scripts/build-catalog.ts",
+    "prebuild": "npm run catalog:build",
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test 'src/**/*.test.{ts,tsx}'",
-    "check": "npm run typecheck && npm test && npm run build"
+    "check": "npm run catalog:build && npm run typecheck && npm test && next build"
   },
   "dependencies": {
     "cheerio": "^1.1.2",

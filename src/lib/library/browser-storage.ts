@@ -90,10 +90,18 @@ export function loadBrowserLibrary() {
 
     const catalogNovel = createCatalogNovel(catalogItem);
     if (
-      novel.catalogVersion === 2 &&
-      novel.updatedAt === catalogNovel.updatedAt
+      novel.catalogVersion === 3 &&
+      novel.catalogSignature === catalogNovel.catalogSignature
     ) {
       return novel;
+    }
+    const sourceChanged =
+      novel.sourceRoots.en !== catalogNovel.sourceRoots.en ||
+      novel.sourceRoots.tr !== catalogNovel.sourceRoots.tr;
+    if (sourceChanged) {
+      void deleteCachedChapters(novel.id).catch(() => {
+        // The catalog update still applies if browser cache cleanup is unavailable.
+      });
     }
 
     const currentProgress = progress[novel.id];

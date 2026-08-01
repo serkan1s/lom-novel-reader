@@ -6,6 +6,7 @@ import {
   createCatalogNovel,
   searchVerifiedCatalog,
   VERIFIED_NOVEL_CATALOG,
+  VERIFIED_NOVEL_CATALOG_META,
 } from "../lib/library/catalog";
 import { saveBrowserNovel } from "../lib/library/browser-storage";
 
@@ -68,7 +69,8 @@ export function NewNovelDialog({ addedNovelIds }: Props) {
                 kaynak sitelerde çalışma anında tekrar yapılmaz.
               </p>
               <p className="mt-2 max-w-xl text-xs leading-5 text-white/35">
-                EN: NovelBin · TR: Novel Oku TR / Novel Gecesi ·{" "}
+                {VERIFIED_NOVEL_CATALOG_META.sourcePoolSize} sitelik kaynak
+                havuzu ·{" "}
                 {VERIFIED_NOVEL_CATALOG.length} doğrulanmış novel
               </p>
             </div>
@@ -145,8 +147,16 @@ export function NewNovelDialog({ addedNovelIds }: Props) {
                         Türkçe: {novel.titleTr}
                       </p>
                     ) : null}
-                    <p className="mt-2 text-xs text-emerald-200/60">
-                      ✓ İlk bölüm uyumlu
+                    <p
+                      className={`mt-2 text-xs ${
+                        novel.verificationStatus === "warning"
+                          ? "text-amber-200/65"
+                          : "text-emerald-200/60"
+                      }`}
+                    >
+                      {novel.verificationStatus === "warning"
+                        ? "△ İlk bölüm kontrol edildi; paragraf bölünmesi farklı"
+                        : "✓ İlk bölüm uyumlu"}
                     </p>
                   </div>
                   <button
