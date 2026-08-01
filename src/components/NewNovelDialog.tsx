@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import {
   createCatalogNovel,
+  searchVerifiedCatalog,
   VERIFIED_NOVEL_CATALOG,
 } from "../lib/library/catalog";
 import { saveBrowserNovel } from "../lib/library/browser-storage";
@@ -14,6 +15,8 @@ type Props = {
 
 export function NewNovelDialog({ addedNovelIds }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
   const [recentlyAddedNovelId, setRecentlyAddedNovelId] = useState<
     string | null
   >(null);
@@ -24,14 +27,20 @@ export function NewNovelDialog({ addedNovelIds }: Props) {
   const recentlyAdded = VERIFIED_NOVEL_CATALOG.find(
     (novel) => novel.id === recentlyAddedNovelId
   );
+  const filteredNovels = useMemo(
+    () => searchVerifiedCatalog(query),
+    [query]
+  );
 
   return (
     <>
       <button
         type="button"
         onClick={() => {
+          setQuery("");
           setRecentlyAddedNovelId(null);
           dialog.current?.showModal();
+          requestAnimationFrame(() => searchInput.current?.focus());
         }}
         className="whitespace-nowrap rounded-md bg-[#f32d2d] px-4 py-3 font-semibold text-black transition hover:brightness-110 sm:px-5"
       >
@@ -56,7 +65,7 @@ export function NewNovelDialog({ addedNovelIds }: Props) {
               <p className="mt-2 max-w-xl text-sm leading-6 text-white/55">
                 Bu katalog yayınlanırken iki dilin ilk bölümü kontrol edildi.
                 Küçük paragraf bölme farkları kabul edildi; başlık araması
-                çalışma anında tekrar yapılmaz.
+                kaynak sitelerde çalışma anında tekrar yapılmaz.
               </p>
               <p className="mt-2 max-w-xl text-xs leading-5 text-white/35">
                 EN: NovelBin · TR: Novel Oku TR / Novel Gecesi ·{" "}
@@ -88,8 +97,32 @@ export function NewNovelDialog({ addedNovelIds }: Props) {
             </div>
           ) : null}
 
+          <div className="mt-6">
+            <label
+              htmlFor="novel-catalog-search"
+              className="text-xs font-semibold uppercase tracking-[0.14em] text-white/45"
+            >
+              Katalogda ara
+            </label>
+            <div className="relative mt-2">
+              <input
+                ref={searchInput}
+                id="novel-catalog-search"
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Novel veya yazar adı"
+                autoComplete="off"
+                className="w-full rounded-md border border-white/15 bg-black/20 px-4 py-3 pr-24 text-white outline-none transition placeholder:text-white/30 focus:border-[#f32d2d] focus:ring-2 focus:ring-[#f32d2d]/20"
+              />
+              <span className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-xs text-white/35">
+                {filteredNovels.length} sonuç
+              </span>
+            </div>
+          </div>
+
           <div className="mt-6 grid gap-3">
-            {VERIFIED_NOVEL_CATALOG.map((novel) => {
+            {filteredNovels.map((novel) => {
               const isAdded =
                 addedIds.has(novel.id) || recentlyAddedNovelId === novel.id;
               return (
@@ -131,6 +164,14 @@ export function NewNovelDialog({ addedNovelIds }: Props) {
                 </article>
               );
             })}
+            {!filteredNovels.length ? (
+              <div className="rounded-lg border border-dashed border-white/15 px-5 py-10 text-center">
+                <p className="font-semibold">Eşleşen novel bulunamadı</p>
+                <p className="mt-2 text-sm text-white/40">
+                  İngilizce ad, Türkçe ad veya yazar adıyla tekrar dene.
+                </p>
+              </div>
+            ) : null}
           </div>
         </div>
       </dialog>

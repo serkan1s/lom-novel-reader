@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   createCatalogNovel,
   getNovelChapter,
+  searchVerifiedCatalog,
   VERIFIED_NOVEL_CATALOG,
 } from "./catalog";
 
@@ -68,4 +69,25 @@ test("keeps even very long novels compact enough for browser storage", () => {
   assert.ok(JSON.stringify(novel).length < 1_500);
   assert.equal(getNovelChapter(novel, item.totalChapters)?.order, item.totalChapters);
   assert.equal(getNovelChapter(novel, item.totalChapters + 1), undefined);
+});
+
+test("searches the catalog by English title, Turkish title, and author", () => {
+  assert.deepEqual(
+    searchVerifiedCatalog("perfect run").map((novel) => novel.id),
+    ["the-perfect-run"]
+  );
+  assert.deepEqual(
+    searchVerifiedCatalog("olumsuz kukla").map((novel) => novel.id),
+    ["advent-of-immortal-truth"]
+  );
+  assert.ok(
+    searchVerifiedCatalog("er gen").some(
+      (novel) => novel.id === "beyond-the-timescape"
+    )
+  );
+  assert.equal(searchVerifiedCatalog("bulunmayan novel").length, 0);
+  assert.equal(
+    searchVerifiedCatalog("  ").length,
+    VERIFIED_NOVEL_CATALOG.length
+  );
 });

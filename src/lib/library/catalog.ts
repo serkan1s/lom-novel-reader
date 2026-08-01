@@ -23,6 +23,24 @@ export const VERIFIED_NOVEL_CATALOG =
 
 const PUBLISHED_AT = "2026-08-01T00:00:00.000Z";
 
+function normalizeCatalogSearch(value: string) {
+  return value
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
+}
+
+export function searchVerifiedCatalog(query: string) {
+  const normalizedQuery = normalizeCatalogSearch(query);
+  if (!normalizedQuery) return VERIFIED_NOVEL_CATALOG;
+  return VERIFIED_NOVEL_CATALOG.filter((novel) =>
+    [novel.title, novel.titleTr, novel.author].some((value) =>
+      normalizeCatalogSearch(value).includes(normalizedQuery)
+    )
+  );
+}
+
 export function canonicalChapterId(novelId: string, order: number) {
   return `${novelId}-chapter-${order}`;
 }
