@@ -6,11 +6,20 @@ import type {
   NovelCandidate,
   SourceChapterRef,
 } from "../src/lib/library/types";
-import { fetchSourceText } from "../src/lib/sources/http";
+import {
+  fetchSourceText,
+  SourceFetchError,
+} from "../src/lib/sources/http";
 import { novelBinAdapter } from "../src/lib/sources/novel-bin";
 import { novelFullAdapter } from "../src/lib/sources/novel-full";
 import { novelGecesiAdapter } from "../src/lib/sources/novel-gecesi";
 import { novelOkuTrAdapter } from "../src/lib/sources/novel-oku-tr";
+import { GENERATED_NOVEL_CATALOG } from "../src/generated/catalog.generated";
+import {
+  isTransientCatalogError,
+  mergeVerifiedCatalog,
+  type CatalogRefreshFailure,
+} from "./catalog/build-policy";
 import { CATALOG_SOURCE_POOL } from "./catalog/source-pool";
 import { NOVEL_SEEDS } from "./catalog/seeds";
 
@@ -42,7 +51,10 @@ const OUTPUT_FILE = path.join(
   "src/generated/catalog.generated.ts"
 );
 const MIN_VERIFIED_NOVELS = 90;
-const CONCURRENCY = 6;
+const CONCURRENCY = 3;
+const previousCatalog =
+  GENERATED_NOVEL_CATALOG as unknown as readonly VerifiedSeed[];
+let refreshCircuitError: SourceFetchError | null = null;
 
 const sleep = (milliseconds: number) =>
   new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -54,6 +66,10 @@ async function retry<T>(task: () => Promise<T>) {
       return await task();
     } catch (error) {
       lastError = error;
+      if (error instanceof SourceFetchError && error.code === "rate-limited") {
+        refreshCircuitError ??= error;
+        break;
+      }
       if (attempt < 2) await sleep(250 * attempt);
     }
   }
@@ -82,50 +98,59 @@ async function mapConcurrent<T, U>(
 
 async function liveNovelOkuMetadata() {
   const metadata = new Map<string, LiveTurkishMetadata>();
-  await Promise.all(
-    Array.from({ length: 7 }, async (_, index) => {
-      const page = index + 1;
-      const html = await retry(() =>
-        fetchSourceText(
-          `https://novelokutr.net/manga/?m_orderby=alphabet&paged=${page}`
-        )
-      );
-      const $ = cheerio.load(html);
-      $(".page-item-detail").each((_, element) => {
-        const node = $(element);
-        const rootUrl = node.find(".post-title a").first().attr("href") ?? "";
-        const slug = rootUrl.match(/\/novel\/([^/]+)\/?$/)?.[1];
-        const titleTr = node
-          .find(".post-title a")
-          .first()
-          .text()
-          .replace(/\s+/g, " ")
-          .trim();
-        const rawStatus = node
-          .find(".manga-title-badges .text")
-          .first()
-          .text()
-          .replace(/\s+/g, " ")
-          .trim();
-        const chapterUrl =
-          node.find('.chapter-item a[href*="/bolum-"]').first().attr("href") ??
-          "";
-        const latestChapter = Number(
-          chapterUrl.match(/\/bolum-(\d+)/)?.[1] ?? 0
+  await mapConcurrent(
+    Array.from({ length: 7 }, (_, index) => index + 1),
+    2,
+    async (page) => {
+      if (refreshCircuitError) return;
+      try {
+        const html = await retry(() =>
+          fetchSourceText(
+            `https://novelokutr.net/manga/?m_orderby=alphabet&paged=${page}`
+          )
         );
-        if (slug && titleTr && latestChapter > 0) {
-          metadata.set(slug, {
-            titleTr,
-            totalChapters: latestChapter,
-            status: /tamamlandı|completed/i.test(rawStatus)
-              ? "completed"
-              : /devam|ongoing/i.test(rawStatus)
-                ? "ongoing"
-                : "unknown",
-          });
-        }
-      });
-    })
+        const $ = cheerio.load(html);
+        $(".page-item-detail").each((_, element) => {
+          const node = $(element);
+          const rootUrl = node.find(".post-title a").first().attr("href") ?? "";
+          const slug = rootUrl.match(/\/novel\/([^/]+)\/?$/)?.[1];
+          const titleTr = node
+            .find(".post-title a")
+            .first()
+            .text()
+            .replace(/\s+/g, " ")
+            .trim();
+          const rawStatus = node
+            .find(".manga-title-badges .text")
+            .first()
+            .text()
+            .replace(/\s+/g, " ")
+            .trim();
+          const chapterUrl =
+            node.find('.chapter-item a[href*="/bolum-"]').first().attr("href") ??
+            "";
+          const latestChapter = Number(
+            chapterUrl.match(/\/bolum-(\d+)/)?.[1] ?? 0
+          );
+          if (slug && titleTr && latestChapter > 0) {
+            metadata.set(slug, {
+              titleTr,
+              totalChapters: latestChapter,
+              status: /tamamlandı|completed/i.test(rawStatus)
+                ? "completed"
+                : /devam|ongoing/i.test(rawStatus)
+                  ? "ongoing"
+                  : "unknown",
+            });
+          }
+        });
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        process.stderr.write(
+          `[catalog] Türkçe katalog sayfası ${page} yenilenemedi: ${reason}\n`
+        );
+      }
+    }
   );
   return metadata;
 }
@@ -279,12 +304,13 @@ async function main() {
     );
   }
   const liveMetadata = await liveNovelOkuMetadata();
-  const rejected: Array<{ id: string; reason: string }> = [];
+  const refreshFailures: CatalogRefreshFailure[] = [];
   const results = await mapConcurrent(
     seeds,
     CONCURRENCY,
     async (seed, index) => {
       try {
+        if (refreshCircuitError) throw refreshCircuitError;
         const verified = await verifySeed(seed, liveMetadata);
         process.stderr.write(
           `[catalog] ${index + 1}/${seeds.length} ✓ ${seed.id}\n`
@@ -292,7 +318,14 @@ async function main() {
         return verified;
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
-        rejected.push({ id: seed.id, reason });
+        if (error instanceof SourceFetchError && error.code === "rate-limited") {
+          refreshCircuitError ??= error;
+        }
+        refreshFailures.push({
+          seed,
+          reason,
+          transient: isTransientCatalogError(error),
+        });
         process.stderr.write(
           `[catalog] ${index + 1}/${seeds.length} ✗ ${seed.id}: ${reason}\n`
         );
@@ -300,9 +333,37 @@ async function main() {
       }
     }
   );
-  const verified = results
-    .filter((item): item is VerifiedSeed => Boolean(item))
-    .sort((left, right) => left.title.localeCompare(right.title, "en"));
+  const freshVerified = results.filter(
+    (item): item is VerifiedSeed => Boolean(item)
+  );
+  const merged = mergeVerifiedCatalog({
+    seeds,
+    fresh: freshVerified,
+    previous: previousCatalog,
+    failures: refreshFailures,
+  });
+  const reusedIds = new Set(merged.reusedIds);
+  const reused = refreshFailures
+    .filter((failure) => reusedIds.has(failure.seed.id))
+    .map((failure) => ({
+      id: failure.seed.id,
+      reason: failure.reason,
+    }));
+  const rejected = refreshFailures
+    .filter((failure) => !reusedIds.has(failure.seed.id))
+    .map((failure) => ({
+      id: failure.seed.id,
+      reason: failure.reason,
+    }));
+  const verified = merged.items.sort((left, right) =>
+    left.title.localeCompare(right.title, "en")
+  );
+
+  for (const item of reused) {
+    process.stderr.write(
+      `[catalog] ↺ ${item.id}: son doğrulanmış sürüm korundu (${item.reason})\n`
+    );
+  }
 
   if (verified.length < MIN_VERIFIED_NOVELS) {
     throw new Error(
@@ -317,8 +378,13 @@ async function main() {
         generatedAt,
         candidateCount: seeds.length,
         verifiedCount: verified.length,
+        freshVerifiedCount: freshVerified.length,
+        reusedVerifiedCount: reused.length,
         rejectedCount: rejected.length,
+        refreshFailureCount: refreshFailures.length,
+        degraded: reused.length > 0,
         sourcePoolSize: CATALOG_SOURCE_POOL.length,
+        reused,
         rejected,
       },
       null,
@@ -336,7 +402,11 @@ async function main() {
       generatedAt,
       candidateCount: seeds.length,
       verifiedCount: verified.length,
+      freshVerifiedCount: freshVerified.length,
+      reusedVerifiedCount: reused.length,
       rejectedCount: rejected.length,
+      refreshFailureCount: refreshFailures.length,
+      degraded: reused.length > 0,
       sourcePoolSize: CATALOG_SOURCE_POOL.length,
     })
   );
