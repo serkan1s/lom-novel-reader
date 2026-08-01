@@ -59,7 +59,8 @@ export function NewNovelDialog({ addedNovelIds }: Props) {
                 çalışma anında tekrar yapılmaz.
               </p>
               <p className="mt-2 max-w-xl text-xs leading-5 text-white/35">
-                EN: NovelBin · TR: Novel Gecesi · 8 doğrulanmış novel
+                EN: NovelBin · TR: Novel Oku TR / Novel Gecesi ·{" "}
+                {VERIFIED_NOVEL_CATALOG.length} doğrulanmış novel
               </p>
             </div>
             <button
@@ -106,6 +107,11 @@ export function NewNovelDialog({ addedNovelIds }: Props) {
                     <p className="mt-1 truncate text-sm text-white/40">
                       {novel.author}
                     </p>
+                    {novel.titleTr !== novel.title ? (
+                      <p className="mt-1 truncate text-sm text-white/55">
+                        Türkçe: {novel.titleTr}
+                      </p>
+                    ) : null}
                     <p className="mt-2 text-xs text-emerald-200/60">
                       ✓ İlk bölüm uyumlu
                     </p>

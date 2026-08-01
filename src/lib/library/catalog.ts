@@ -1,91 +1,102 @@
-import type { NovelRecord } from "./types";
+import catalogData from "../../../data/catalog.json";
+import type {
+  CanonicalChapter,
+  NovelRecord,
+} from "./types";
 
 export type VerifiedNovelCatalogItem = {
   id: string;
   title: string;
+  titleTr: string;
   author: string;
   totalChapters: number;
   status: NovelRecord["status"];
+  englishSource: "novel-bin";
+  turkishSource: "novel-oku-tr" | "novel-gecesi";
   englishSlug: string;
   turkishSlug: string;
+  turkishChapterPad?: number;
 };
 
-export const VERIFIED_NOVEL_CATALOG: VerifiedNovelCatalogItem[] = [
-  {
-    id: "the-perfect-run",
-    title: "The Perfect Run",
-    author: "Maxime J. Durand (Void Herald)",
-    totalChapters: 130,
-    status: "completed",
-    englishSlug: "the-perfect-run-novel",
-    turkishSlug: "the-perfect-run",
-  },
-  {
-    id: "absolute-sword-sense",
-    title: "Absolute Sword Sense",
-    author: "Hanjung Moonnight",
-    totalChapters: 356,
-    status: "completed",
-    englishSlug: "absolute-sword-sense-2",
-    turkishSlug: "absolute-sword-sense",
-  },
-  {
-    id: "invincible-mumu",
-    title: "Invincible Mumu",
-    author: "Hanjung Moonnight",
-    totalChapters: 177,
-    status: "ongoing",
-    englishSlug: "invincible-mumu-2",
-    turkishSlug: "invincible-mumu",
-  },
-  {
-    id: "myst-might-mayhem",
-    title: "Myst, Might, Mayhem",
-    author: "Midwinter Moonlight",
-    totalChapters: 526,
-    status: "ongoing",
-    englishSlug: "myst-might-mayhem-2",
-    turkishSlug: "myst-might-mayhem",
-  },
-  {
-    id: "the-beginning-after-the-end",
-    title: "The Beginning After the End",
-    author: "TurtleMe",
-    totalChapters: 509,
-    status: "ongoing",
-    englishSlug: "the-beginning-after-the-end-2",
-    turkishSlug: "the-beginning-after-the-end",
-  },
-  {
-    id: "cultivation-online",
-    title: "Cultivation Online",
-    author: "MyLittleBrother",
-    totalChapters: 129,
-    status: "ongoing",
-    englishSlug: "cultivation-online-novel",
-    turkishSlug: "cultivation-online",
-  },
-  {
-    id: "kill-the-sun",
-    title: "Kill the Sun",
-    author: "Warmaisach",
-    totalChapters: 992,
-    status: "completed",
-    englishSlug: "kill-the-sun-novel",
-    turkishSlug: "kill-the-sun",
-  },
-  {
-    id: "cursed-immortality",
-    title: "Cursed Immortality",
-    author: "Wahi",
-    totalChapters: 1206,
-    status: "ongoing",
-    englishSlug: "cursed-immortality-2",
-    turkishSlug: "cursed-immortality",
-  },
-];
+export const VERIFIED_NOVEL_CATALOG =
+  catalogData as VerifiedNovelCatalogItem[];
 
-const PUBLISHED_AT = "2026-07-31T00:00:00.000Z";
+const PUBLISHED_AT = "2026-08-01T00:00:00.000Z";
+
+export function canonicalChapterId(novelId: string, order: number) {
+  return `${novelId}-chapter-${order}`;
+}
+
+function catalogChapter(novel: NovelRecord, order: number): CanonicalChapter {
+  const englishSlug = novel.sourceNovelIds.en!;
+  const turkishSlug = novel.sourceNovelIds.tr!;
+  const turkishSource = novel.catalogSources!.tr;
+  const paddedOrder = String(order).padStart(
+    novel.catalogSources?.trChapterPad ?? 0,
+    "0"
+  );
+  const turkishUrl =
+    turkishSource === "novel-oku-tr"
+      ? `https://novelokutr.net/novel/${turkishSlug}/bolum-${paddedOrder}/`
+      : `https://www.novelgecesi.com/${turkishSlug}/${order}`;
+
+  return {
+    id: canonicalChapterId(novel.id, order),
+    order,
+    title: `Chapter ${order}`,
+    enRefs: [
+      {
+        source: "novel-bin",
+        sourceId: `${englishSlug}:${order}`,
+        number: order,
+        title: `Chapter ${order}`,
+        url: `https://www.novelbin.cc/book/${englishSlug}/chapter-${order}`,
+      },
+    ],
+    trRefs: [
+      {
+        source: turkishSource,
+        sourceId: `${turkishSlug}:${order}`,
+        number: order,
+        title: `Bölüm ${order}`,
+        url: turkishUrl,
+      },
+    ],
+  };
+}
+
+export function getNovelChapter(novel: NovelRecord, order: number) {
+  if (
+    !Number.isInteger(order) ||
+    order < 1 ||
+    order > novel.totalChapters
+  ) {
+    return undefined;
+  }
+  if (novel.catalogVersion === 2 && novel.catalogSources) {
+    return catalogChapter(novel, order);
+  }
+  return novel.canonicalChapters.find((chapter) => chapter.order === order);
+}
+
+export function chapterOrderFromId(
+  novel: NovelRecord,
+  canonicalId: string
+) {
+  const existing = novel.canonicalChapters.find(
+    (chapter) => chapter.id === canonicalId
+  );
+  if (existing) return existing.order;
+
+  const prefix = `${novel.id}-chapter-`;
+  if (!canonicalId.startsWith(prefix)) return undefined;
+  const order = Number(canonicalId.slice(prefix.length));
+  return Number.isInteger(order) &&
+    order >= 1 &&
+    order <= novel.totalChapters
+    ? order
+    : undefined;
+}
 
 export function createCatalogNovel(
   item: VerifiedNovelCatalogItem
@@ -95,48 +106,28 @@ export function createCatalogNovel(
     slug: item.id,
     title: item.title,
     titleEn: item.title,
-    titleTr: item.title,
+    titleTr: item.titleTr,
     author: item.author,
     totalChapters: item.totalChapters,
     status: item.status,
     sourceRoots: {
       en: `https://www.novelbin.cc/book/${item.englishSlug}/`,
-      tr: `https://www.novelgecesi.com/${item.turkishSlug}`,
+      tr:
+        item.turkishSource === "novel-oku-tr"
+          ? `https://novelokutr.net/novel/${item.turkishSlug}/`
+          : `https://www.novelgecesi.com/${item.turkishSlug}`,
     },
     sourceNovelIds: {
       en: item.englishSlug,
       tr: item.turkishSlug,
     },
-    canonicalChapters: Array.from(
-      { length: item.totalChapters },
-      (_, index) => {
-        const order = index + 1;
-        return {
-          id: `${item.id}-chapter-${order}`,
-          order,
-          title: `Chapter ${order}`,
-          enRefs: [
-            {
-              source: "novel-bin" as const,
-              sourceId: `${item.englishSlug}:${order}`,
-              number: order,
-              title: `Chapter ${order}`,
-              url: `https://www.novelbin.cc/book/${item.englishSlug}/chapter-${order}`,
-            },
-          ],
-          trRefs: [
-            {
-              source: "novel-gecesi" as const,
-              sourceId: `${item.turkishSlug}:${order}`,
-              number: order,
-              title: `Bölüm ${order}`,
-              url: `https://www.novelgecesi.com/${item.turkishSlug}/${order}`,
-            },
-          ],
-        };
-      }
-    ),
-    catalogVersion: 1,
+    canonicalChapters: [],
+    catalogVersion: 2,
+    catalogSources: {
+      en: item.englishSource,
+      tr: item.turkishSource,
+      trChapterPad: item.turkishChapterPad,
+    },
     createdAt: PUBLISHED_AT,
     updatedAt: PUBLISHED_AT,
   };

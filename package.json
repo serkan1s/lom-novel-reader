@@ -9,9 +9,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test 'src/**/*.test.{ts,tsx}'",
-    "check": "npm run typecheck && npm test && npm run build",
-    "seed": "tsx scripts/seed/index.ts",
-    "check:paragraphs": "tsx scripts/check-normalized-paragraphs.ts"
+    "check": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
     "cheerio": "^1.1.2",

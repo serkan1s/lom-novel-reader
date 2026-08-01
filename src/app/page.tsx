@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { NewNovelDialog } from "../components/NewNovelDialog";
 import {
@@ -11,9 +10,9 @@ import {
   removeBrowserNovel,
   type BrowserLibrary,
 } from "../lib/library/browser-storage";
+import { chapterOrderFromId } from "../lib/library/catalog";
 
 export default function LibraryPage() {
-  const router = useRouter();
   const [library, setLibrary] = useState<BrowserLibrary | null>(null);
 
   const refresh = useCallback(() => {
@@ -33,20 +32,6 @@ export default function LibraryPage() {
   );
 
   useEffect(() => {
-    const searchParams = new URLSearchParams(window.location.search);
-    const oldChapter = searchParams.get("ch");
-    if (oldChapter) {
-      const order = Math.min(
-        1432,
-        Math.max(1, Math.floor(Number(oldChapter) || 1))
-      );
-      const language = searchParams.get("lang") === "tr" ? "tr" : "en";
-      router.replace(
-        `/novels/lord-of-mysteries/chapters/${order}?lang=${language}`
-      );
-      return;
-    }
-
     refresh();
     window.addEventListener(LIBRARY_CHANGED_EVENT, refresh);
     window.addEventListener("storage", refresh);
@@ -54,14 +39,12 @@ export default function LibraryPage() {
       window.removeEventListener(LIBRARY_CHANGED_EVENT, refresh);
       window.removeEventListener("storage", refresh);
     };
-  }, [refresh, router]);
+  }, [refresh]);
 
   const cards = library?.novels.map((novel) => {
     const progress = progressForNovel(library, novel);
     const currentOrder =
-      novel.canonicalChapters.find(
-        (chapter) => chapter.id === progress.lastReadCanonicalChapterId
-      )?.order ?? 1;
+      chapterOrderFromId(novel, progress.lastReadCanonicalChapterId) ?? 1;
     return { novel, progress, currentOrder };
   });
 

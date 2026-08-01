@@ -26,7 +26,6 @@ const adapters: Record<SourceKey, NovelSourceAdapter | undefined> = {
   "novel-turk": novelTurkAdapter,
   "novel-oku-tr": novelOkuTrAdapter,
   "novel-gecesi": novelGecesiAdapter,
-  "legacy-seed": undefined,
 };
 
 const englishAdapters = [
@@ -40,7 +39,7 @@ const turkishAdapters = [
   novelGecesiAdapter,
 ] as const;
 
-const sourceNames: Record<Exclude<SourceKey, "legacy-seed">, string> = {
+const sourceNames: Record<SourceKey, string> = {
   "royal-road": "Royal Road",
   "novel-bin": "NovelBin",
   "novel-roll": "NovelRoll",
@@ -76,12 +75,12 @@ function selectCandidate(
   const [best, second] = uniqueTitles;
   if (!best || best.score < 0.85) {
     throw new Error(
-      `${sourceNames[adapter.key as Exclude<SourceKey, "legacy-seed">]} üzerinde güçlü bir sonuç bulunamadı.`
+      `${sourceNames[adapter.key]} üzerinde güçlü bir sonuç bulunamadı.`
     );
   }
   if (second && best.score - second.score < 0.1) {
     throw new Error(
-      `${sourceNames[adapter.key as Exclude<SourceKey, "legacy-seed">]} üzerinde birden fazla yakın sonuç bulundu: ${best.title}, ${second.title}.`
+      `${sourceNames[adapter.key]} üzerinde birden fazla yakın sonuç bulundu: ${best.title}, ${second.title}.`
     );
   }
   return best;

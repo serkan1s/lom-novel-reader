@@ -16,8 +16,7 @@ export type SourceKey =
   | "novel-roll"
   | "novel-turk"
   | "novel-oku-tr"
-  | "novel-gecesi"
-  | "legacy-seed";
+  | "novel-gecesi";
 
 export type NovelCandidate = {
   source: SourceKey;
@@ -55,8 +54,12 @@ export type NovelRecord = {
   sourceRoots: Partial<Record<Locale, string>>;
   sourceNovelIds: Partial<Record<Locale, string>>;
   canonicalChapters: CanonicalChapter[];
-  catalogVersion?: 1;
-  legacySeed?: boolean;
+  catalogVersion?: 1 | 2;
+  catalogSources?: {
+    en: "novel-bin";
+    tr: "novel-oku-tr" | "novel-gecesi";
+    trChapterPad?: number;
+  };
   createdAt: string;
   updatedAt: string;
 };
@@ -111,14 +114,3 @@ export type NovelCard = {
   progress: NovelProgress;
   currentOrder: number;
 };
-
-export type CreateNovelResult =
-  | { status: "idle" }
-  | { status: "error"; message: string }
-  | {
-      status: "success";
-      novelId: string;
-      message: string;
-      novel: NovelRecord;
-      chapters: ChapterRecord[];
-    };

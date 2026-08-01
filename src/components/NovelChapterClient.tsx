@@ -9,6 +9,7 @@ import {
   recordBrowserVisit,
   saveBrowserChapter,
 } from "../lib/library/browser-storage";
+import { getNovelChapter } from "../lib/library/catalog";
 import type {
   ChapterRecord,
   NovelRecord,
@@ -29,9 +30,7 @@ type ChapterState =
   | { status: "ready"; novel: NovelRecord; chapter: ChapterRecord };
 
 async function cachedOrFetch(novel: NovelRecord, order: number) {
-  const canonical = novel.canonicalChapters.find(
-    (chapter) => chapter.order === order
-  );
+  const canonical = getNovelChapter(novel, order);
   if (!canonical) throw new Error("Bölüm bulunamadı.");
 
   const cached = await getBrowserChapter(novel.id, canonical.id);
@@ -44,11 +43,10 @@ async function cachedOrFetch(novel: NovelRecord, order: number) {
 }
 
 async function prefetchNextChapters(novel: NovelRecord, order: number) {
-  const targets = novel.canonicalChapters
-    .filter(
-      (chapter) => chapter.order > order && chapter.order <= order + 5
-    )
-    .map((chapter) => chapter.order);
+  const targets = Array.from(
+    { length: Math.min(5, novel.totalChapters - order) },
+    (_, index) => order + index + 1
+  );
 
   for (let index = 0; index < targets.length; index += 2) {
     await Promise.allSettled(
